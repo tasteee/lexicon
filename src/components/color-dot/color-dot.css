@@ -1,0 +1,56 @@
+.color-dot {
+	width: var(--color-dot-size);
+	height: var(--color-dot-size);
+	border-radius: var(--radius-full);
+	color: var(--text-secondary);
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	transition: transform var(--motion-fast) var(--ease-enter);
+}
+
+.color-dot:active {
+	transform: scale(var(--motion-scale-from));
+	transition-duration: var(--motion-instant);
+}
+
+.color-dot:focus-visible {
+	outline: var(--control-border-width) solid var(--border-focus);
+	outline-offset: var(--space-0-5);
+}
+
+.color-dot.isClear {
+	background: var(--surface-strong);
+}
+
+.color-dot.isRed {
+	background: var(--note-color-red);
+}
+
+.color-dot.isOrange {
+	background: var(--note-color-orange);
+}
+
+.color-dot.isYellow {
+	background: var(--note-color-yellow);
+}
+
+.color-dot.isGreen {
+	background: var(--note-color-green);
+}
+
+.color-dot.isCyan {
+	background: var(--note-color-cyan);
+}
+
+.color-dot.isBlue {
+	background: var(--note-color-blue);
+}
+
+.color-dot.isPurple {
+	background: var(--note-color-purple);
+}
+
+.color-dot.isPink {
+	background: var(--note-color-pink);
+}

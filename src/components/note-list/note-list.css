@@ -1,0 +1,68 @@
+.note-list {
+	position: fixed;
+	top: var(--viewport-top);
+	left: 0;
+	right: 0;
+	height: var(--viewport-height);
+	max-width: var(--column-width);
+	margin: 0 auto;
+	background: var(--surface-page);
+	display: flex;
+	flex-direction: column;
+}
+
+.note-list-scroll {
+	flex: 1;
+	overflow-y: auto;
+	padding: var(--space-4);
+	padding-bottom: var(--floating-action-clearance);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.note-list-header {
+	padding-top: var(--space-2);
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+/* The tag row scrolls sideways instead of wrapping, */
+/* edge to edge on a phone. */
+.note-list-tags {
+	margin: 0 calc(var(--space-4) * -1);
+	padding: 0 var(--space-4);
+	overflow-x: auto;
+	scrollbar-width: none;
+	flex-shrink: 0;
+}
+
+.note-list-tags::-webkit-scrollbar {
+	display: none;
+}
+
+.note-list-tags z-chip-group::part(base) {
+	flex-wrap: nowrap;
+}
+
+.note-list-groups {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+}
+
+.note-list-action {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(var(--space-5) + var(--bar-safe-area));
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.note-list-action > * {
+	pointer-events: auto;
+}

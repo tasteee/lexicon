@@ -1,0 +1,5 @@
+/* Each row is a full-width button, so the button */
+/* owns the padding instead of the list row. */
+.note-section {
+	--z-list-row-padding: 0;
+}

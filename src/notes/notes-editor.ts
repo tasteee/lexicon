@@ -1,0 +1,385 @@
+import { checkBoxHtml } from './notes-data'
+
+type BlockKindT = {
+	tag: string
+	className: string
+	isList: boolean
+}
+
+const blockKinds: Record<string, BlockKindT> = {
+	title: { tag: 'h2', className: '', isList: false },
+	heading: { tag: 'h3', className: '', isList: false },
+	subheading: { tag: 'h4', className: '', isList: false },
+	body: { tag: 'p', className: '', isList: false },
+	small: { tag: 'p', className: 'isSmall', isList: false },
+	quote: { tag: 'blockquote', className: '', isList: false },
+	calloutNeutral: { tag: 'div', className: 'callout isNeutral', isList: false },
+	calloutRed: { tag: 'div', className: 'callout isRed', isList: false },
+	calloutYellow: { tag: 'div', className: 'callout isYellow', isList: false },
+	calloutGreen: { tag: 'div', className: 'callout isGreen', isList: false },
+	bullets: { tag: 'ul', className: '', isList: true },
+	numbers: { tag: 'ol', className: '', isList: true },
+	checklist: { tag: 'ul', className: 'isChecklist', isList: true }
+}
+
+// Each tap on a bar button moves the line one step
+// along its cycle. The last step is always plain body.
+const textSizeCycle = ['body', 'title', 'heading', 'subheading', 'small']
+const listCycle = ['body', 'bullets', 'numbers', 'checklist']
+const calloutCycle = ['body', 'calloutNeutral', 'calloutRed', 'calloutYellow', 'calloutGreen']
+
+const playIconHtml = '<z-icon name="play" library="fill"></z-icon>'
+
+const embedHtml: Record<string, string> = {
+	image: '<div class="embed isImage" contenteditable="false"><z-icon name="image" size="xl"></z-icon>Image</div>',
+	video: `<div class="embed isVideo" contenteditable="false">${playIconHtml}Video, 02:14</div>`,
+	audio: `<div class="embed isAudio" contenteditable="false">${playIconHtml}<z-progress value="0" size="sm" aria-label="Playback"></z-progress><span class="embed-time">01:11</span></div>`
+}
+
+export type EditorT = {
+	rememberSelection: () => boolean | undefined
+	forgetSelection: () => void
+	applyMark: (markClass: string) => void
+	applyCommand: (commandName: string) => void
+	applyLink: (linkAddress: string) => void
+	applyBlockKind: (kindName: string) => void
+	insertEmbed: (embedName: string) => void
+	cycleTextSize: () => void
+	cycleList: () => void
+	cycleCallout: () => void
+	toggleQuote: () => void
+	insertDivider: () => void
+	focusCaret: () => void
+	handleEnterKey: () => boolean
+}
+
+// Holds the editing logic for one editable element.
+// Tool buttons live outside it, so the last selection
+// inside the body is remembered and restored.
+export const createEditor = (bodyElement: HTMLElement): EditorT => {
+	const state: { savedRange: Range | null } = { savedRange: null }
+
+	// Returns whether text is selected in the body, or
+	// undefined when the selection is somewhere else.
+	const rememberSelection = (): boolean | undefined => {
+		const selection = document.getSelection()
+		const hasRange = selection !== null && selection.rangeCount > 0
+		if (!hasRange) return undefined
+		const range = selection.getRangeAt(0)
+		const isInsideBody = bodyElement.contains(range.commonAncestorContainer)
+		if (!isInsideBody) return undefined
+		state.savedRange = range.cloneRange()
+		return !range.collapsed
+	}
+
+	const forgetSelection = () => {
+		state.savedRange = null
+	}
+
+	const restoreSelection = (): Selection | null => {
+		const selection = document.getSelection()
+		if (!selection || !state.savedRange) return selection
+		selection.removeAllRanges()
+		selection.addRange(state.savedRange)
+		return selection
+	}
+
+	const applyMark = (markClass: string) => {
+		const selection = restoreSelection()
+		const hasRange = selection !== null && selection.rangeCount > 0
+		if (!hasRange) return
+		const range = selection.getRangeAt(0)
+		if (range.collapsed) return
+		const markElement = document.createElement('span')
+		markElement.className = `mark ${markClass}`
+		markElement.appendChild(range.extractContents())
+		range.insertNode(markElement)
+		selection.selectAllChildren(markElement)
+	}
+
+	const applyCommand = (commandName: string) => {
+		restoreSelection()
+		document.execCommand(commandName)
+	}
+
+	const applyLink = (linkAddress: string) => {
+		restoreSelection()
+		document.execCommand('createLink', false, linkAddress)
+	}
+
+	const getCurrentBlock = (): Element | undefined => {
+		const blocks = [...bodyElement.children]
+		const lastBlock = blocks[blocks.length - 1]
+		if (!state.savedRange) return lastBlock
+		const startNode = state.savedRange.startContainer
+		const currentBlock = blocks.find((block) => block.contains(startNode))
+		return currentBlock ?? lastBlock
+	}
+
+	// A list yields one line per item, so changing its
+	// kind keeps every item.
+	const getBlockLines = (block: Element): Element[] => {
+		const isList = block.matches('ul, ol')
+		if (isList) return [...block.children]
+		return [block]
+	}
+
+	const moveLineContent = (sourceElement: Element, targetElement: Element) => {
+		const childNodes = [...sourceElement.childNodes]
+
+		for (const childNode of childNodes) {
+			const isCheckBox = childNode instanceof Element && childNode.classList.contains('check-box')
+			if (isCheckBox) continue
+			targetElement.appendChild(childNode)
+		}
+	}
+
+	const buildBlock = (kind: BlockKindT, lineElement: Element): Element => {
+		const blockElement = document.createElement(kind.tag)
+		blockElement.className = kind.className
+		moveLineContent(lineElement, blockElement)
+		return blockElement
+	}
+
+	const buildListItem = (kind: BlockKindT, lineElement: Element): Element => {
+		const itemElement = document.createElement('li')
+		const isChecklist = kind.className === 'isChecklist'
+		if (isChecklist) itemElement.innerHTML = checkBoxHtml
+		moveLineContent(lineElement, itemElement)
+		return itemElement
+	}
+
+	const buildList = (kind: BlockKindT, lineElements: Element[]): Element => {
+		const listElement = document.createElement(kind.tag)
+		listElement.className = kind.className
+		for (const lineElement of lineElements) listElement.appendChild(buildListItem(kind, lineElement))
+		return listElement
+	}
+
+	const placeCaretAtEnd = (element: Element) => {
+		const range = document.createRange()
+		range.selectNodeContents(element)
+		range.collapse(false)
+		state.savedRange = range
+	}
+
+	// Puts the typing caret back where the editor last
+	// left it, so typing can carry on after a tool is used.
+	const focusCaret = () => {
+		bodyElement.focus({ preventScroll: true })
+		restoreSelection()
+	}
+
+	const buildEmptyParagraph = (): Element => {
+		const paragraphElement = document.createElement('p')
+		paragraphElement.appendChild(document.createElement('br'))
+		return paragraphElement
+	}
+
+	const moveCaretInto = (element: Element) => {
+		placeCaretAtEnd(element)
+		// An empty line holds only a line break. The caret
+		// goes before it, not after.
+		const lastNode = element.lastChild
+		const endsWithBreak = lastNode instanceof HTMLBRElement
+		if (endsWithBreak && state.savedRange) state.savedRange.setEndBefore(lastNode)
+		if (endsWithBreak && state.savedRange) state.savedRange.collapse(false)
+		restoreSelection()
+		element.scrollIntoView({ block: 'nearest' })
+	}
+
+	const getCaretRange = (): Range | undefined => {
+		const selection = document.getSelection()
+		const hasRange = selection !== null && selection.rangeCount > 0
+		if (!hasRange) return undefined
+		const range = selection.getRangeAt(0)
+		const isInsideBody = bodyElement.contains(range.commonAncestorContainer)
+		if (!isInsideBody) return undefined
+		return range
+	}
+
+	const findAncestor = (node: Node, selector: string): Element | null => {
+		const element = node instanceof Element ? node : node.parentElement
+		if (!element) return null
+		const ancestor = element.closest(selector)
+		const isInsideBody = ancestor !== null && bodyElement.contains(ancestor)
+		return isInsideBody ? ancestor : null
+	}
+
+	// Enter in a quote leaves the quote for a plain line.
+	const exitQuote = (quoteElement: Element) => {
+		const paragraphElement = buildEmptyParagraph()
+		quoteElement.after(paragraphElement)
+		moveCaretInto(paragraphElement)
+	}
+
+	// Enter on an empty checklist item ends the list.
+	const exitChecklist = (itemElement: Element, listElement: Element) => {
+		const paragraphElement = buildEmptyParagraph()
+		listElement.after(paragraphElement)
+		itemElement.remove()
+		const isListEmpty = listElement.children.length === 0
+		if (isListEmpty) listElement.remove()
+		moveCaretInto(paragraphElement)
+	}
+
+	// Enter on a filled item starts the next one. Text
+	// after the caret moves down with it.
+	const addChecklistItem = (itemElement: Element, range: Range) => {
+		range.deleteContents()
+		const tailRange = document.createRange()
+		tailRange.setStart(range.endContainer, range.endOffset)
+		tailRange.setEndAfter(itemElement.lastChild ?? itemElement)
+		const tailContent = tailRange.extractContents()
+		const newItemElement = document.createElement('li')
+		newItemElement.innerHTML = checkBoxHtml
+		newItemElement.appendChild(tailContent)
+		const hasText = (newItemElement.textContent ?? '').trim() !== ''
+		if (!hasText) newItemElement.appendChild(document.createElement('br'))
+		itemElement.after(newItemElement)
+		const caretRange = document.createRange()
+		caretRange.setStart(newItemElement, 1)
+		caretRange.collapse(true)
+		state.savedRange = caretRange
+		restoreSelection()
+		newItemElement.scrollIntoView({ block: 'nearest' })
+	}
+
+	const handleChecklistEnter = (itemElement: Element, range: Range) => {
+		const listElement = itemElement.parentElement
+		if (!listElement) return
+		const isEmptyItem = (itemElement.textContent ?? '').trim() === ''
+		if (isEmptyItem) return exitChecklist(itemElement, listElement)
+		addChecklistItem(itemElement, range)
+	}
+
+	// Returns true when Enter was handled here, so the
+	// browser's own line break should be cancelled.
+	const handleEnterKey = (): boolean => {
+		const range = getCaretRange()
+		if (!range) return false
+		const quoteElement = findAncestor(range.startContainer, 'blockquote')
+
+		if (quoteElement) {
+			exitQuote(quoteElement)
+			return true
+		}
+
+		const itemElement = findAncestor(range.startContainer, 'ul.isChecklist > li')
+		if (!itemElement) return false
+		handleChecklistEnter(itemElement, range)
+		return true
+	}
+
+	const applyBlockKind = (kindName: string) => {
+		const block = getCurrentBlock()
+		const kind = blockKinds[kindName]
+		if (!block || !kind) return
+		const isFixedBlock = block.matches('.embed, hr')
+		if (isFixedBlock) return
+		const lineElements = getBlockLines(block)
+		const buildFromLine = (lineElement: Element) => buildBlock(kind, lineElement)
+		const listElements = [buildList(kind, lineElements)]
+		const blockElements = kind.isList ? [] : lineElements.map(buildFromLine)
+		const newElements = kind.isList ? listElements : blockElements
+		block.replaceWith(...newElements)
+		const lastElement = newElements[newElements.length - 1]
+		// In a list the caret belongs in the last item.
+		const lastListItem = lastElement?.lastElementChild ?? undefined
+		const lastItem = kind.isList ? lastListItem : undefined
+		const caretTarget = lastItem ?? lastElement
+		if (caretTarget) placeCaretAtEnd(caretTarget)
+		focusCaret()
+	}
+
+	const checkIsKind = (block: Element, kindName: string): boolean => {
+		const kind = blockKinds[kindName]
+		if (!kind) return false
+		const hasTag = block.localName === kind.tag
+		const hasClassName = block.className.trim() === kind.className
+		return hasTag && hasClassName
+	}
+
+	const getBlockKindName = (block: Element): string => {
+		const kindNames = Object.keys(blockKinds)
+		const kindName = kindNames.find((name) => checkIsKind(block, name))
+		return kindName ?? 'body'
+	}
+
+	// Moves the current line to the next kind in a cycle.
+	// A line that is not in the cycle starts at its
+	// first real step.
+	const cycleBlockKind = (cycle: string[]) => {
+		const block = getCurrentBlock()
+		if (!block) return
+		const currentIndex = cycle.indexOf(getBlockKindName(block))
+		const nextIndex = (currentIndex + 1) % cycle.length
+		const isOutsideCycle = currentIndex === -1
+		const firstRealKindName = cycle[1]
+		const followingKindName = cycle[nextIndex]
+		const nextKindName = isOutsideCycle ? firstRealKindName : followingKindName
+		if (nextKindName) applyBlockKind(nextKindName)
+	}
+
+	const cycleTextSize = () => cycleBlockKind(textSizeCycle)
+	const cycleList = () => cycleBlockKind(listCycle)
+	const cycleCallout = () => cycleBlockKind(calloutCycle)
+
+	const toggleQuote = () => {
+		const block = getCurrentBlock()
+		if (!block) return
+		const isQuote = getBlockKindName(block) === 'quote'
+		const nextKindName = isQuote ? 'body' : 'quote'
+		applyBlockKind(nextKindName)
+	}
+
+	// An empty line becomes the divider's landing spot:
+	// the divider goes above it. A line with text keeps
+	// its place and gets the divider below.
+	const insertDivider = () => {
+		const dividerElement = document.createElement('hr')
+		const block = getCurrentBlock()
+		const isFixedBlock = block !== undefined && block.matches('.embed, hr')
+		const hasText = block !== undefined && (block.textContent ?? '').trim() !== ''
+		const isEmptyLine = block !== undefined && !isFixedBlock && !hasText
+
+		if (isEmptyLine) {
+			block.before(dividerElement)
+			moveCaretInto(block)
+			return focusCaret()
+		}
+
+		const paragraphElement = buildEmptyParagraph()
+		if (block) block.after(dividerElement, paragraphElement)
+		if (!block) bodyElement.append(dividerElement, paragraphElement)
+		moveCaretInto(paragraphElement)
+		focusCaret()
+	}
+
+	const insertEmbed = (embedName: string) => {
+		const embedMarkup = embedHtml[embedName] ?? ''
+		const html = `${embedMarkup}<p><br></p>`
+		const block = getCurrentBlock()
+		if (!block) return bodyElement.insertAdjacentHTML('beforeend', html)
+		block.insertAdjacentHTML('afterend', html)
+		const embedElement = block.nextElementSibling
+		if (embedElement) embedElement.scrollIntoView({ block: 'center', behavior: 'smooth' })
+	}
+
+	return {
+		rememberSelection,
+		forgetSelection,
+		applyMark,
+		applyCommand,
+		applyLink,
+		applyBlockKind,
+		insertEmbed,
+		cycleTextSize,
+		cycleList,
+		cycleCallout,
+		toggleQuote,
+		insertDivider,
+		focusCaret,
+		handleEnterKey
+	}
+}

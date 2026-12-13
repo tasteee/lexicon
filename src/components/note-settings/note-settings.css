@@ -1,0 +1,10 @@
+.note-settings {
+	padding-bottom: var(--bar-safe-area);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.note-settings z-button::part(base) {
+	justify-content: flex-start;
+}

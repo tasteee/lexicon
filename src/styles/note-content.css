@@ -1,0 +1,234 @@
+/* The rich text inside a note. This is content, not */
+/* controls, so it is plain HTML styled with tokens.  */
+
+.note-content {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	outline: none;
+}
+
+.note-content h2 {
+	font-size: var(--font-size-3xl);
+	font-weight: var(--font-weight-bold);
+	line-height: var(--line-height-tight);
+}
+
+.note-content h3 {
+	font-size: var(--font-size-2xl);
+	font-weight: var(--font-weight-bold);
+	line-height: var(--line-height-tight);
+}
+
+.note-content h4 {
+	font-size: var(--font-size-lg);
+	font-weight: var(--font-weight-semibold);
+}
+
+.note-content .isSmall {
+	font-size: var(--font-size-sm);
+	color: var(--text-secondary);
+}
+
+.note-content a {
+	color: var(--accent-secondary);
+	text-underline-offset: var(--space-0-5);
+}
+
+/* Quote marks are drawn, not typed, so they never */
+/* end up in the note's text. */
+.note-content blockquote {
+	padding: var(--space-4) var(--space-5);
+	border: var(--control-border-width) solid var(--border-default);
+	border-radius: var(--radius-md);
+	background: var(--surface-default);
+	font-size: var(--font-size-lg);
+	font-style: italic;
+	quotes: '\201C' '\201D';
+}
+
+.note-content blockquote::before {
+	content: open-quote;
+}
+
+.note-content blockquote::after {
+	content: close-quote;
+}
+
+/* A divider is a quiet bar with room around it. */
+.note-content hr {
+	height: var(--divider-height);
+	margin: var(--space-6) 0;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--border-default);
+}
+
+.note-content ul,
+.note-content ol {
+	padding-left: var(--space-6);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.note-content ul.isChecklist {
+	padding-left: 0;
+	list-style: none;
+}
+
+.note-content ul.isChecklist li {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+}
+
+.note-content li.isChecked {
+	color: var(--text-tertiary);
+	text-decoration: line-through;
+}
+
+/* ---------- check box ---------- */
+.check-box {
+	width: var(--check-box-size);
+	height: var(--check-box-size);
+	margin-top: var(--space-0-5);
+	border: var(--control-border-width) solid var(--border-strong);
+	border-radius: var(--radius-xs);
+	color: transparent;
+	display: grid;
+	place-items: center;
+	flex-shrink: 0;
+	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
+	transition:
+		background var(--motion-fast) var(--ease-move),
+		border-color var(--motion-fast) var(--ease-move);
+}
+
+.isChecked > .check-box {
+	border-color: var(--accent-secondary);
+	background: var(--accent-secondary);
+	color: var(--on-accent);
+}
+
+/* ---------- callout ---------- */
+/* A full-strength border, a wash for the fill, and */
+/* tinted text, all from one color. */
+.callout {
+	--callout-color: var(--border-strong);
+	padding: var(--space-4);
+	border: var(--control-border-width) solid var(--callout-color);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--callout-color) 12%, var(--surface-page));
+	color: color-mix(in oklab, var(--callout-color) 60%, var(--text-strong));
+}
+
+.callout.isNeutral {
+	border-color: var(--border-default);
+	background: var(--surface-default);
+	color: var(--text-primary);
+}
+
+.callout.isRed {
+	--callout-color: var(--note-color-red);
+}
+
+.callout.isYellow {
+	--callout-color: var(--note-color-yellow);
+}
+
+.callout.isGreen {
+	--callout-color: var(--note-color-green);
+}
+
+/* ---------- marks ---------- */
+.mark.isRegular {
+	font-weight: var(--font-weight-regular);
+}
+
+.mark.isMedium {
+	font-weight: var(--font-weight-medium);
+}
+
+.mark.isSemibold {
+	font-weight: var(--font-weight-semibold);
+}
+
+.mark.isBold {
+	font-weight: var(--font-weight-bold);
+}
+
+.mark.isPlain {
+	color: var(--text-primary);
+}
+
+.mark.isRed {
+	color: var(--note-color-red);
+}
+
+.mark.isOrange {
+	color: var(--note-color-orange);
+}
+
+.mark.isYellow {
+	color: var(--note-color-yellow);
+}
+
+.mark.isGreen {
+	color: var(--note-color-green);
+}
+
+.mark.isCyan {
+	color: var(--note-color-cyan);
+}
+
+.mark.isBlue {
+	color: var(--note-color-blue);
+}
+
+.mark.isPurple {
+	color: var(--note-color-purple);
+}
+
+.mark.isPink {
+	color: var(--note-color-pink);
+}
+
+/* ---------- embed ---------- */
+.embed {
+	border: var(--control-border-width) solid var(--border-default);
+	border-radius: var(--radius-md);
+	background: var(--surface-default);
+	color: var(--text-secondary);
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.embed.isImage,
+.embed.isVideo {
+	aspect-ratio: 16 / 9;
+	font-size: var(--font-size-sm);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+}
+
+.embed.isAudio {
+	padding: var(--space-3);
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+
+.embed.isAudio z-progress {
+	flex: 1;
+}
+
+.embed-time {
+	font-family: var(--font-mono);
+	font-size: var(--font-size-sm);
+}

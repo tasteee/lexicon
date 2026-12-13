@@ -1,0 +1,74 @@
+/* App tokens and document rules. Zest's ink.css holds */
+/* the design tokens; everything here builds on them.  */
+
+:root {
+	/* Layout */
+	--column-width: 30rem;
+	--viewport-top: 0px;
+	--viewport-height: 100dvh;
+	--bar-safe-area: env(safe-area-inset-bottom, 0px);
+	--floating-action-clearance: calc(var(--control-height-lg) + var(--space-10));
+
+	/* Editor content */
+	--check-box-size: var(--space-5);
+	--color-dot-size: var(--space-7);
+	--divider-height: var(--space-0-5);
+
+	/* Flat by design: nothing on the page casts a shadow, */
+	/* floating panels included. Borders carry the depth.  */
+	--shadow-overlay: none;
+	--shadow-modal: none;
+	--shadow-card: none;
+
+	/* Text colors for marks and dots. Zest has status and */
+	/* spark accents but no full hue set, so the eight     */
+	/* note colors map onto those. Blue borrows the cyan   */
+	/* spark's lightness and chroma at a blue hue.         */
+	--note-color-red: var(--status-danger);
+	--note-color-orange: var(--accent-spark-3);
+	--note-color-yellow: var(--status-warning);
+	--note-color-green: var(--status-success);
+	--note-color-cyan: var(--accent-spark-5);
+	--note-color-blue: oklch(from var(--accent-spark-5) l c 255);
+	--note-color-purple: var(--accent-spark-1);
+	--note-color-pink: var(--accent-spark-2);
+}
+
+/* The phone keyboard covers the home bar area. */
+:root[data-keyboard='open'] {
+	--bar-safe-area: 0px;
+}
+
+* {
+	box-sizing: border-box;
+	margin: 0;
+}
+
+html,
+body {
+	height: 100%;
+}
+
+body {
+	overflow: hidden;
+	font-family: var(--font-sans);
+	font-size: var(--font-size-md);
+	line-height: var(--line-height-normal);
+	color: var(--text-primary);
+	background: var(--surface-page);
+}
+
+button,
+input {
+	font: inherit;
+	color: inherit;
+	border: 0;
+	padding: 0;
+	background: transparent;
+}
+
+button {
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
