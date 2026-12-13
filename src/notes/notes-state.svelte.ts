@@ -1,15 +1,17 @@
-import { createSeedNotes } from './notes-data'
-import type { NoteT } from './notes-data'
+import type * as Y from 'yjs'
+import { fillNoteDoc, loadNoteDoc, readNoteSummary, setDocChangeListener, touchNoteDoc } from './note-docs'
+import type { NoteContentT } from './note-docs'
+import type { NoteRoleT, NoteT } from './notes-data'
+import { loadNoteRecords, saveNoteRecords } from './notes-store'
 
 export const allTagsLabel = 'All'
 
-const maxPreviewLength = 90
 const emptyPreview = 'No text yet'
 
 export type ScreenT = 'list' | 'editor'
 export type BarModeT = 'resting' | 'selection'
 export type BarRowT = 'none' | 'weight' | 'color' | 'link'
-export type OverlayT = 'none' | 'settings' | 'delete'
+export type OverlayT = 'none' | 'settings' | 'delete' | 'share' | 'account'
 export type ThemeNameT = 'light' | 'dark'
 
 type NotesStateT = {
@@ -22,16 +24,16 @@ type NotesStateT = {
 	barMode: BarModeT
 	barRow: BarRowT
 	overlay: OverlayT
-	nextNoteNumber: number
 }
 
-const seedNotes = createSeedNotes()
+const savedNotes = loadNoteRecords()
+export const isFirstVisit = savedNotes === null
 
 // Holds everything the screens share. Components read
 // the fields through the getters below and change them
 // through the actions, and Svelte tracks the rest.
 export const notesState = $state<NotesStateT>({
-	notes: seedNotes,
+	notes: savedNotes ?? [],
 	searchText: '',
 	selectedTag: allTagsLabel,
 	currentNoteId: '',
@@ -39,8 +41,14 @@ export const notesState = $state<NotesStateT>({
 	theme: 'dark',
 	barMode: 'resting',
 	barRow: 'none',
-	overlay: 'none',
-	nextNoteNumber: seedNotes.length + 1
+	overlay: 'none'
+})
+
+// Saves the list whenever any note in it changes.
+$effect.root(() => {
+	$effect(() => {
+		saveNoteRecords($state.snapshot(notesState.notes))
+	})
 })
 
 // ---------- getters ----------
@@ -67,12 +75,18 @@ const checkMatchesSearch = (note: NoteT): boolean => {
 	return searchableText.includes(searchQuery)
 }
 
+const compareNewestFirst = (first: NoteT, second: NoteT): number => {
+	return second.updatedAt - first.updatedAt
+}
+
 export const getVisibleNotes = (): NoteT[] => {
-	return notesState.notes.filter((note) => {
+	const matchingNotes = notesState.notes.filter((note) => {
 		const matchesTag = checkMatchesTag(note)
 		const matchesSearch = checkMatchesSearch(note)
 		return matchesTag && matchesSearch
 	})
+
+	return matchingNotes.sort(compareNewestFirst)
 }
 
 export const getPinnedNotes = (): NoteT[] => {
@@ -129,72 +143,117 @@ export const closeOverlays = () => {
 
 // ---------- note actions ----------
 
+export const getNoteById = (noteId: string): NoteT | undefined => {
+	return notesState.notes.find((note) => note.id === noteId)
+}
+
 export const openNote = (noteId: string) => {
 	notesState.currentNoteId = noteId
 	notesState.screen = 'editor'
 }
 
-const buildPreview = (bodyText: string): string => {
-	const previewText = bodyText.trim().slice(0, maxPreviewLength)
-	const hasText = previewText !== ''
-	return hasText ? previewText : emptyPreview
+export const closeNote = () => {
+	setBarMode('resting')
+	notesState.screen = 'list'
 }
 
-// Saves the editor's content, then returns to the list.
-export const closeNote = (bodyHtml: string, bodyText: string) => {
-	const note = getCurrentNote()
+const applySummary = (note: NoteT, doc: Y.Doc) => {
+	const summary = readNoteSummary(doc)
+	const hasPreview = summary.preview !== ''
+	note.title = summary.title
+	note.preview = hasPreview ? summary.preview : emptyPreview
+	note.tags = summary.tags
+	note.updatedAt = Math.max(note.updatedAt, summary.updatedAt)
+}
 
-	if (note) {
-		note.bodyHtml = bodyHtml
-		note.preview = buildPreview(bodyText)
+const pendingRefreshes = new Set<string>()
+
+// Coalesces bursts of edits into one list update a frame.
+const scheduleRefresh = (noteId: string, doc: Y.Doc) => {
+	const isPending = pendingRefreshes.has(noteId)
+	if (isPending) return
+	pendingRefreshes.add(noteId)
+
+	requestAnimationFrame(() => {
+		pendingRefreshes.delete(noteId)
+		const note = getNoteById(noteId)
+		if (note) applySummary(note, doc)
+	})
+}
+
+setDocChangeListener((noteId, doc, isLocal) => {
+	if (isLocal) touchNoteDoc(doc)
+	scheduleRefresh(noteId, doc)
+})
+
+type NewNoteInputT = NoteContentT & {
+	isPinned: boolean
+	ownerEmail: string
+}
+
+// Makes a note on this device. Syncing it to the server
+// is up to the caller.
+export const createNote = async (input: NewNoteInputT): Promise<NoteT> => {
+	const id = crypto.randomUUID()
+	const doc = await loadNoteDoc(id)
+	fillNoteDoc(doc, input)
+
+	const note: NoteT = {
+		id,
+		title: input.title,
+		preview: emptyPreview,
+		updatedAt: Date.now(),
+		tags: input.tags,
+		isPinned: input.isPinned,
+		role: 'owner',
+		ownerEmail: input.ownerEmail,
+		isOnServer: false
 	}
 
-	setBarMode('resting')
-	notesState.screen = 'list'
+	notesState.notes.unshift(note)
+	const savedNote = notesState.notes[0] as NoteT
+	applySummary(savedNote, doc)
+	return savedNote
 }
 
-export const setNoteTitle = (title: string) => {
-	const note = getCurrentNote()
-	if (note) note.title = title
+type ServerNoteInputT = {
+	id: string
+	role: NoteRoleT
+	ownerEmail: string
+	isPinned: boolean
 }
 
-type NewNoteInputT = {
-	title: string
-	bodyHtml: string
-	tags: string[]
-	preview?: string
+// Adds a note that someone shared, before its content has
+// arrived. The next sync fills in the title and preview.
+export const addServerNote = (input: ServerNoteInputT): NoteT => {
+	const note: NoteT = {
+		id: input.id,
+		title: '',
+		preview: 'Loading…',
+		updatedAt: 0,
+		tags: [],
+		isPinned: input.isPinned,
+		role: input.role,
+		ownerEmail: input.ownerEmail,
+		isOnServer: true
+	}
+
+	notesState.notes.push(note)
+	return notesState.notes[notesState.notes.length - 1] as NoteT
 }
 
-export const createNote = (input: NewNoteInputT): NoteT => {
-	const id = `n${notesState.nextNoteNumber}`
-	const preview = input.preview ?? emptyPreview
-	notesState.nextNoteNumber += 1
-	notesState.notes.unshift({ id, title: input.title, preview, date: 'Today', tags: input.tags, isPinned: false, bodyHtml: input.bodyHtml })
-	return notesState.notes[0] as NoteT
+export const refreshNoteFromDoc = (noteId: string, doc: Y.Doc) => {
+	const note = getNoteById(noteId)
+	if (note) applySummary(note, doc)
 }
 
-export const startNewNote = () => {
-	const note = createNote({ title: '', bodyHtml: '<p><br></p>', tags: [] })
-	openNote(note.id)
-}
-
-export const setPinned = (isPinned: boolean) => {
-	const note = getCurrentNote()
-	if (note) note.isPinned = isPinned
-}
-
-export const togglePin = () => {
-	const note = getCurrentNote()
-	if (note) note.isPinned = !note.isPinned
-	closeOverlays()
-}
-
-export const deleteCurrentNote = () => {
-	const noteIndex = notesState.notes.findIndex((note) => note.id === notesState.currentNoteId)
+export const removeNoteRecord = (noteId: string) => {
+	const noteIndex = notesState.notes.findIndex((note) => note.id === noteId)
 	const hasNote = noteIndex >= 0
 	if (hasNote) notesState.notes.splice(noteIndex, 1)
+	const isCurrent = notesState.currentNoteId === noteId
+	if (!isCurrent) return
 	notesState.currentNoteId = ''
 	closeOverlays()
-	setBarMode('resting')
-	notesState.screen = 'list'
+	closeNote()
 }

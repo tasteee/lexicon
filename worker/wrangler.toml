@@ -1,0 +1,28 @@
+# The lexicon API: Google sign-in, the note index and live
+# note rooms. Everything here fits Cloudflare's free plan.
+name = "lexicon-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Sites allowed to call the API and to receive a sign-in.
+# The deploy workflow overrides this from a GitHub variable.
+[vars]
+ALLOWED_ORIGINS = "https://tasteee.github.io,http://localhost:5173"
+GOOGLE_CLIENT_ID = ""
+
+# Secrets, set with `wrangler secret put` or by the deploy
+# workflow: GOOGLE_CLIENT_SECRET, SESSION_SECRET.
+
+[[durable_objects.bindings]]
+name = "NOTE_ROOM"
+class_name = "NoteRoom"
+
+[[durable_objects.bindings]]
+name = "USER_INDEX"
+class_name = "UserIndex"
+
+# The free plan only runs SQLite-backed Durable Objects.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NoteRoom", "UserIndex"]

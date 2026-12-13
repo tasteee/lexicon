@@ -21,6 +21,12 @@
 	gap: var(--space-4);
 }
 
+.note-list-header-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
 .note-list-header {
 	padding-top: var(--space-2);
 	display: flex;

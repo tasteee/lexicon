@@ -1,16 +1,17 @@
 <script lang="ts">
-	import { untrack } from 'svelte'
+	import { toaster } from '@tasteee/zest'
 	import EditorBar from '../editor-bar/EditorBar.svelte'
 	import NoteSettings from '../note-settings/NoteSettings.svelte'
+	import PresenceAvatars from '../presence-avatars/PresenceAvatars.svelte'
+	import ShareDrawer from '../share-drawer/ShareDrawer.svelte'
+	import { forgetNoteDoc, getBodyText, getTitleText, loadNoteDoc } from '../../notes/note-docs'
+	import { setCurrentPinned } from '../../notes/note-actions'
 	import { createEditor } from '../../notes/notes-editor'
 	import type { EditorT } from '../../notes/notes-editor'
-	import {
-		closeNote,
-		getCurrentNote,
-		openOverlay,
-		setNoteTitle,
-		setPinned
-	} from '../../notes/notes-state.svelte'
+	import { closeNote, getCurrentNote, notesState, openOverlay, removeNoteRecord } from '../../notes/notes-state.svelte'
+	import { bindBodyToText, bindInputToText } from '../../notes/text-binding'
+	import { accountState } from '../../sync/account-state.svelte'
+	import { connectLiveNote } from '../../sync/live-note.svelte'
 	import './note-editor.css'
 
 	let titleInput = $state<HTMLInputElement>()
@@ -18,47 +19,87 @@
 	let editor = $state.raw<EditorT>()
 
 	const currentNote = $derived(getCurrentNote())
+	const currentNoteId = $derived(notesState.currentNoteId)
 	const isPinned = $derived(currentNote?.isPinned ?? false)
+	const isOnServer = $derived(currentNote?.isOnServer ?? false)
+	const sessionToken = $derived(accountState.token)
+	const canGoLive = $derived(isOnServer && sessionToken !== '')
 
 	$effect(() => {
 		if (bodyElement) editor = createEditor(bodyElement)
 	})
 
-	// Loads the note into the editable fields when it changes.
-	// The fields are the live copy while the note is open.
+	// Ties the title and body fields to the open note's doc.
+	// The doc is the live copy; the fields mirror it.
 	$effect(() => {
-		const note = currentNote
+		const noteId = currentNoteId
 		const titleField = titleInput
 		const bodyField = bodyElement
-		const isReady = note && titleField && bodyField
+		const isReady = noteId !== '' && titleField && bodyField
 		if (!isReady) return
 
-		untrack(() => {
+		const binding = { isCancelled: false, unbind: () => {} }
+
+		const bindFields = async () => {
+			const doc = await loadNoteDoc(noteId)
+			if (binding.isCancelled) return
 			editor?.forgetSelection()
-			titleField.value = note.title
-			bodyField.innerHTML = note.bodyHtml
-		})
+			const unbindTitle = bindInputToText(titleField, getTitleText(doc))
+			const unbindBody = bindBodyToText(bodyField, getBodyText(doc))
+
+			binding.unbind = () => {
+				unbindTitle()
+				unbindBody()
+			}
+		}
+
+		void bindFields()
+
+		return () => {
+			binding.isCancelled = true
+			binding.unbind()
+		}
 	})
 
-	const getBodyHtml = (): string => {
-		return bodyElement?.innerHTML ?? ''
+	const handleLostAccess = async (noteId: string) => {
+		removeNoteRecord(noteId)
+		await forgetNoteDoc(noteId)
+		toaster.show('That note is no longer shared with you')
 	}
 
+	// Joins the note's live room while it's open and synced.
+	$effect(() => {
+		const noteId = currentNoteId
+		const isEditorOpen = notesState.screen === 'editor'
+		const shouldConnect = noteId !== '' && isEditorOpen && canGoLive
+		if (!shouldConnect) return
+
+		const connection = { isCancelled: false, disconnect: () => {} }
+
+		const connect = async () => {
+			const doc = await loadNoteDoc(noteId)
+			if (connection.isCancelled) return
+			const onLostAccess = () => void handleLostAccess(noteId)
+			connection.disconnect = connectLiveNote({ noteId, doc, onLostAccess })
+		}
+
+		void connect()
+
+		return () => {
+			connection.isCancelled = true
+			connection.disconnect()
+		}
+	})
+
 	const handleBack = () => {
-		if (!bodyElement) return
 		const focusedElement = document.activeElement
 		const isFocusedElement = focusedElement instanceof HTMLElement
 		if (isFocusedElement) focusedElement.blur()
-		const bodyText = bodyElement.textContent ?? ''
-		closeNote(bodyElement.innerHTML, bodyText)
-	}
-
-	const handleTitleInput = () => {
-		if (titleInput) setNoteTitle(titleInput.value)
+		closeNote()
 	}
 
 	const handlePinChange = (event: CustomEvent<{ active: boolean }>) => {
-		setPinned(event.detail.active)
+		setCurrentPinned(event.detail.active)
 	}
 
 	const openSettings = () => {
@@ -86,6 +127,7 @@
 			<z-icon name="caret-left"></z-icon>
 		</z-button>
 		<span class="note-editor-spacer"></span>
+		<PresenceAvatars />
 		<z-swap aria-label="Pin note" isActive={isPinned} onchange={handlePinChange}>
 			<z-icon slot="off" name="push-pin"></z-icon>
 			<z-icon slot="on" name="push-pin" library="fill"></z-icon>
@@ -96,14 +138,7 @@
 	</div>
 
 	<div class="note-editor-scroll">
-		<input
-			class="note-editor-title"
-			bind:this={titleInput}
-			oninput={handleTitleInput}
-			autocomplete="off"
-			placeholder="Title"
-			aria-label="Note title"
-		/>
+		<input class="note-editor-title" bind:this={titleInput} autocomplete="off" placeholder="Title" aria-label="Note title" />
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div
 			class="note-content note-editor-body"
@@ -122,4 +157,5 @@
 	<EditorBar {editor} />
 </section>
 
-<NoteSettings {getBodyHtml} />
+<NoteSettings />
+<ShareDrawer />

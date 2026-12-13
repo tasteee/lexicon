@@ -26,6 +26,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build
+        env:
+          # The sync worker's URL. Leave the repo variable
+          # unset to build a local-only app.
+          VITE_API_URL: ${{ vars.LEXICON_API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

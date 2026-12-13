@@ -1,16 +1,20 @@
 <script lang="ts">
 	import { toggleTheme } from '@tasteee/zest'
+	import AccountDrawer from '../account-drawer/AccountDrawer.svelte'
 	import NoteSection from '../note-section/NoteSection.svelte'
+	import { startNewNote } from '../../notes/note-actions'
 	import {
 		getOtherNotes,
 		getPinnedNotes,
 		getTags,
 		getVisibleNotes,
 		notesState,
+		openOverlay,
 		selectTag,
-		setSearchText,
-		startNewNote
+		setSearchText
 	} from '../../notes/notes-state.svelte'
+	import { accountState } from '../../sync/account-state.svelte'
+	import { isSyncConfigured } from '../../sync/sync-config'
 	import './note-list.css'
 
 	const tags = $derived(getTags())
@@ -27,15 +31,41 @@
 	const handleTagChange = (event: CustomEvent<{ value: string[] }>) => {
 		selectTag(event.detail.value[0])
 	}
+
+	const user = $derived(accountState.user)
+	const isSignedIn = $derived(user !== null)
+	const userName = $derived(user?.name ?? '')
+	const userPicture = $derived(user?.picture ?? '')
+	const accountLabel = $derived(isSignedIn ? `Account, signed in as ${userName}` : 'Sign in')
+
+	const openAccount = () => {
+		openOverlay('account')
+	}
+
+	const handleNewNote = () => {
+		void startNewNote()
+	}
 </script>
 
 <section class="note-list">
 	<div class="note-list-scroll">
 		<div class="note-list-header">
 			<z-heading size="xl" tag="h1">Notes</z-heading>
-			<z-button kind="ghost" is-icon aria-label="Switch theme" onclick={toggleTheme}>
-				<z-icon name="circle-half"></z-icon>
-			</z-button>
+			<div class="note-list-header-actions">
+				<z-button kind="ghost" is-icon aria-label="Switch theme" onclick={toggleTheme}>
+					<z-icon name="circle-half"></z-icon>
+				</z-button>
+				{#if isSyncConfigured}
+					<z-button kind="ghost" is-icon aria-label={accountLabel} onclick={openAccount}>
+						{#if isSignedIn}
+							<z-avatar size="xs" name={userName} src={userPicture}></z-avatar>
+						{/if}
+						{#if !isSignedIn}
+							<z-icon name="user-circle"></z-icon>
+						{/if}
+					</z-button>
+				{/if}
+			</div>
 		</div>
 
 		<z-input type="search" aria-label="Search notes" placeholder="Search notes" can-clear oninput={handleSearchInput}>
@@ -65,9 +95,11 @@
 	</div>
 
 	<div class="note-list-action">
-		<z-button size="lg" tone="secondary" onclick={startNewNote}>
+		<z-button size="lg" tone="secondary" onclick={handleNewNote}>
 			<z-icon slot="start" name="plus"></z-icon>
 			New note
 		</z-button>
 	</div>
 </section>
+
+<AccountDrawer />

@@ -1,11 +1,24 @@
+export type NoteRoleT = 'owner' | 'editor'
+
+// The list keeps these fields for every note. The note's
+// content lives in its Y.Doc (see note-docs.ts).
 export type NoteT = {
 	id: string
 	title: string
 	preview: string
-	date: string
+	updatedAt: number
 	tags: string[]
 	isPinned: boolean
+	role: NoteRoleT
+	ownerEmail: string
+	isOnServer: boolean
+}
+
+export type SeedNoteT = {
+	title: string
 	bodyHtml: string
+	tags: string[]
+	isPinned: boolean
 }
 
 export const checkBoxHtml = '<span class="check-box" contenteditable="false"><z-icon name="check" size="sm"></z-icon></span>'
@@ -27,63 +40,50 @@ const showcaseBodyHtml = `
 	<div class="callout isGreen">Verse two is done and approved.</div>
 `
 
-type SimpleNoteInputT = {
-	id: string
+const dayMs = 24 * 60 * 60 * 1000
+
+type SimpleSeedInputT = {
 	title: string
-	preview: string
-	date: string
+	text: string
 	tags: string[]
 }
 
-const buildSimpleNote = (input: SimpleNoteInputT): NoteT => {
-	const bodyHtml = `<p>${input.preview}</p>`
-	return { id: input.id, title: input.title, preview: input.preview, date: input.date, tags: input.tags, isPinned: false, bodyHtml }
+const buildSimpleSeed = (input: SimpleSeedInputT): SeedNoteT => {
+	const bodyHtml = `<p>${input.text}</p>`
+	return { title: input.title, bodyHtml, tags: input.tags, isPinned: false }
 }
 
-export const createSeedNotes = (): NoteT[] => {
-	const showcaseNote: NoteT = {
-		id: 'n1',
+// The notes a first-time visitor starts with.
+export const createSeedNotes = (): SeedNoteT[] => {
+	const showcaseNote: SeedNoteT = {
 		title: 'Studio day plan',
-		preview: 'Everything this editor can do, in one note.',
-		date: 'Today',
+		bodyHtml: showcaseBodyHtml,
 		tags: ['Music'],
-		isPinned: true,
-		bodyHtml: showcaseBodyHtml
+		isPinned: true
 	}
 
-	const chorusNote = buildSimpleNote({
-		id: 'n2',
-		title: 'Chorus ideas',
-		preview: 'Try the melody a third higher on the last line.',
-		date: 'Yesterday',
-		tags: ['Music', 'Ideas']
-	})
-
+	const chorusNote = buildSimpleSeed({ title: 'Chorus ideas', text: 'Try the melody a third higher on the last line.', tags: ['Music', 'Ideas'] })
 	chorusNote.isPinned = true
-
-	const groceriesNote = buildSimpleNote({
-		id: 'n3',
-		title: 'Groceries',
-		preview: 'Oat milk, limes, rice, coffee filters.',
-		date: 'Oct 6',
-		tags: ['Home']
-	})
-
-	const appIdeasNote = buildSimpleNote({
-		id: 'n4',
-		title: 'App ideas',
-		preview: 'A chord builder that starts from a bass line.',
-		date: 'Oct 4',
-		tags: ['Ideas']
-	})
-
-	const booksNote = buildSimpleNote({
-		id: 'n5',
-		title: 'Books to read',
-		preview: 'Ask around for one good novel and one about sound.',
-		date: 'Sep 29',
-		tags: ['Home']
-	})
-
+	const groceriesNote = buildSimpleSeed({ title: 'Groceries', text: 'Oat milk, limes, rice, coffee filters.', tags: ['Home'] })
+	const appIdeasNote = buildSimpleSeed({ title: 'App ideas', text: 'A chord builder that starts from a bass line.', tags: ['Ideas'] })
+	const booksNote = buildSimpleSeed({ title: 'Books to read', text: 'Ask around for one good novel and one about sound.', tags: ['Home'] })
 	return [showcaseNote, chorusNote, groceriesNote, appIdeasNote, booksNote]
+}
+
+const monthDayFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+
+const getDayStart = (time: number): number => {
+	const date = new Date(time)
+	date.setHours(0, 0, 0, 0)
+	return date.getTime()
+}
+
+// "Today", "Yesterday" or a short date like "Oct 6".
+export const formatNoteDate = (updatedAt: number): string => {
+	const daysAgo = Math.round((getDayStart(Date.now()) - getDayStart(updatedAt)) / dayMs)
+	const isToday = daysAgo === 0
+	if (isToday) return 'Today'
+	const isYesterday = daysAgo === 1
+	if (isYesterday) return 'Yesterday'
+	return monthDayFormat.format(updatedAt)
 }

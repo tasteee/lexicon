@@ -4,7 +4,7 @@ import { registerIconLibrary } from '@tasteee/zest'
 // icons the app names end up in the bundle.
 const regularIcons = import.meta.glob<string>(
 	[
-		'/node_modules/@phosphor-icons/core/assets/regular/{caret-left,check,circle-half,copy,dots-three,image,link,list-bullets,magnifying-glass,megaphone,minus,music-notes,palette,play,plus,push-pin,quotes,share-fat,text-aa,text-b,text-italic,text-strikethrough,text-underline,trash,video,x}.svg'
+		'/node_modules/@phosphor-icons/core/assets/regular/{arrows-clockwise,caret-left,check,circle-half,copy,dots-three,google-logo,image,link,list-bullets,magnifying-glass,megaphone,minus,music-notes,palette,play,plus,push-pin,quotes,share-fat,sign-out,text-aa,text-b,text-italic,text-strikethrough,text-underline,trash,user-circle,user-plus,users,video,x}.svg'
 	],
 	{ query: '?raw', import: 'default', eager: true }
 )

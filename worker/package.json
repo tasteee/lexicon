@@ -1,0 +1,24 @@
+{
+	"name": "lexicon-api",
+	"private": true,
+	"version": "0.1.0",
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev",
+		"deploy": "wrangler deploy",
+		"typecheck": "tsc --noEmit",
+		"test": "bun test"
+	},
+	"dependencies": {
+		"lib0": "^0.2.99",
+		"y-protocols": "^1.0.6",
+		"yjs": "^13.6.20"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^4.20241205.0",
+		"bun-types": "^1.4.5",
+		"typescript": "^5.7.0",
+		"wrangler": "^4.0.0",
+		"y-websocket": "^3.1.0"
+	}
+}

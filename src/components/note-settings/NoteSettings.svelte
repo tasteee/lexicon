@@ -1,56 +1,40 @@
 <script lang="ts">
 	import { toaster } from '@tasteee/zest'
-	import {
-		closeOverlays,
-		createNote,
-		deleteCurrentNote,
-		getCurrentNote,
-		notesState,
-		openOverlay,
-		togglePin
-	} from '../../notes/notes-state.svelte'
+	import { deleteCurrentNote, duplicateCurrentNote, toggleCurrentPin } from '../../notes/note-actions'
+	import { closeOverlays, getCurrentNote, notesState, openOverlay } from '../../notes/notes-state.svelte'
 	import './note-settings.css'
 
-	type NoteSettingsPropsT = {
-		getBodyHtml: () => string
-	}
-
-	const props: NoteSettingsPropsT = $props()
-
+	const currentNote = $derived(getCurrentNote())
 	const isSettingsOpen = $derived(notesState.overlay === 'settings')
 	const isDeleteOpen = $derived(notesState.overlay === 'delete')
-	const isPinned = $derived(getCurrentNote()?.isPinned ?? false)
+	const isPinned = $derived(currentNote?.isPinned ?? false)
 	const pinLabel = $derived(isPinned ? 'Unpin note' : 'Pin note')
+	const isOwner = $derived((currentNote?.role ?? 'owner') === 'owner')
+	const deleteLabel = $derived(isOwner ? 'Delete note' : 'Leave note')
+	const deleteHeading = $derived(isOwner ? 'Delete this note?' : 'Leave this note?')
+	const ownerDeleteText = "You can't undo this. The note is removed for good, for everyone it's shared with."
+	const leaveText = 'It leaves your list. The owner can share it with you again.'
+	const deleteDescription = $derived(isOwner ? ownerDeleteText : leaveText)
 
-	const duplicateNote = () => {
-		const note = getCurrentNote()
-		if (!note) return
-		const copyTitle = `${note.title} copy`
-		const copyTags = [...note.tags]
-
-		createNote({
-			title: copyTitle,
-			bodyHtml: props.getBodyHtml(),
-			tags: copyTags,
-			preview: note.preview
-		})
-
+	const duplicateNote = async () => {
 		closeOverlays()
-		toaster.show('Note duplicated')
+		const isDuplicated = await duplicateCurrentNote()
+		if (isDuplicated) toaster.show('Note duplicated')
 	}
 
 	const shareNote = () => {
-		closeOverlays()
-		toaster.show('Link copied')
+		openOverlay('share')
 	}
 
 	const askToDelete = () => {
 		openOverlay('delete')
 	}
 
-	const deleteNote = () => {
-		deleteCurrentNote()
-		toaster.show('Note deleted')
+	const deleteNote = async () => {
+		const outcome = await deleteCurrentNote()
+		closeOverlays()
+		const hasMessage = outcome.message !== ''
+		if (hasMessage) toaster.show(outcome.message)
 	}
 
 	// The drawer and dialog also close themselves on Escape,
@@ -69,7 +53,7 @@
 
 <z-drawer heading="Note settings" isOpen={isSettingsOpen} onclose={handleDrawerClose}>
 	<div class="note-settings">
-		<z-button kind="soft" is-full-width onclick={togglePin}>
+		<z-button kind="soft" is-full-width onclick={toggleCurrentPin}>
 			<z-icon slot="start" name="push-pin"></z-icon>
 			{pinLabel}
 		</z-button>
@@ -83,15 +67,15 @@
 		</z-button>
 		<z-button kind="soft" tone="danger" is-full-width onclick={askToDelete}>
 			<z-icon slot="start" name="trash"></z-icon>
-			Delete note
+			{deleteLabel}
 		</z-button>
 	</div>
 </z-drawer>
 
 <z-alert-dialog
-	heading="Delete this note?"
-	description="You can't undo this. The note is removed for good."
-	confirm-label="Delete note"
+	heading={deleteHeading}
+	description={deleteDescription}
+	confirm-label={deleteLabel}
 	cancel-label="Cancel"
 	tone="danger"
 	isOpen={isDeleteOpen}

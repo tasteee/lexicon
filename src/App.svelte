@@ -1,8 +1,23 @@
 <script lang="ts">
-	import { getTheme, subscribeToTheme } from '@tasteee/zest'
+	import { getTheme, subscribeToTheme, toaster } from '@tasteee/zest'
 	import NoteEditor from './components/note-editor/NoteEditor.svelte'
 	import NoteList from './components/note-list/NoteList.svelte'
+	import { addSeedNotesOnFirstVisit } from './notes/note-actions'
 	import { notesState, setTheme } from './notes/notes-state.svelte'
+	import { startSyncing } from './sync/sync-runner'
+
+	const showToast = (message: string) => {
+		toaster.show(message)
+	}
+
+	// First visit gets the sample notes. Then sync starts,
+	// so they upload once the person signs in.
+	const startApp = async () => {
+		await addSeedNotesOnFirstVisit()
+		startSyncing(showToast)
+	}
+
+	void startApp()
 
 	const rootElement = document.documentElement
 	const keyboardMinimumHeight = 120
