@@ -11,7 +11,7 @@
 
 	/* Editor content */
 	--check-box-size: var(--space-5);
-	--color-dot-size: var(--space-7);
+	--color-dot-size: var(--space-9);
 	--divider-height: var(--space-0-5);
 
 	/* Flat by design: nothing on the page casts a shadow, */

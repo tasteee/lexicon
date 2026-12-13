@@ -18,7 +18,7 @@
 .editor-bar-row {
 	--z-toolbar-bg: var(--surface-default);
 	--z-toolbar-radius: var(--radius-full);
-	--z-toolbar-padding: var(--space-1);
+	--z-toolbar-padding: var(--space-1-5);
 	--z-toolbar-gap: var(--space-0-5);
 
 	max-width: 100%;
@@ -49,7 +49,7 @@
 
 .editor-bar-link {
 	width: 100%;
-	padding: var(--space-1);
+	padding: var(--space-1-5);
 	border-radius: var(--radius-full);
 	background: var(--surface-default);
 	align-items: center;

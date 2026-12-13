@@ -150,7 +150,7 @@
 <div class="editor-bar" data-theme={barTheme} onpointerdown={handleBarPointerDown}>
 	<z-toolbar class="editor-bar-row" class:isOpen={isWeightOpen} aria-label="Text weight">
 		{#each weights as weight (weight.markClass)}
-			<z-button size="sm" kind="ghost" onclick={() => applyMark(weight.markClass)}>
+			<z-button size="md" kind="ghost" onclick={() => applyMark(weight.markClass)}>
 				<span class="mark {weight.markClass}">{weight.label}</span>
 			</z-button>
 		{/each}
@@ -166,37 +166,37 @@
 	<div class="editor-bar-row editor-bar-link" class:isOpen={isLinkOpen}>
 		<z-input
 			type="url"
-			size="sm"
+			size="md"
 			aria-label="Link address"
 			placeholder="Paste a link"
 			value={linkText}
 			oninput={handleLinkInput}
 		></z-input>
-		<z-button size="sm" tone="secondary" onclick={applyLink}>Add</z-button>
+		<z-button size="md" tone="secondary" onclick={applyLink}>Add</z-button>
 	</div>
 
 	<z-toolbar class="editor-bar-row isResting" class:isOpen={isResting} aria-label="Line tools">
 		{#each lineTools as tool (tool.label)}
-			<z-button size="sm" kind="ghost" is-icon aria-label={tool.label} onclick={tool.run}>
-				<z-icon name={tool.icon}></z-icon>
+			<z-button size="md" kind="ghost" is-icon aria-label={tool.label} onclick={tool.run}>
+				<z-icon name={tool.icon} size="xl"></z-icon>
 			</z-button>
 		{/each}
 	</z-toolbar>
 
 	<z-toolbar class="editor-bar-row" class:isOpen={isSelecting} aria-label="Text style">
-		<z-button kind="ghost" is-icon aria-label="Weight" onclick={openWeightRow}>
-			<z-icon name="text-b"></z-icon>
+		<z-button size="md" kind="ghost" is-icon aria-label="Weight" onclick={openWeightRow}>
+			<z-icon name="text-b" size="xl"></z-icon>
 		</z-button>
 		{#each selectionTools as tool (tool.command)}
-			<z-button kind="ghost" is-icon aria-label={tool.label} onclick={() => applyCommand(tool.command)}>
-				<z-icon name={tool.icon}></z-icon>
+			<z-button size="md" kind="ghost" is-icon aria-label={tool.label} onclick={() => applyCommand(tool.command)}>
+				<z-icon name={tool.icon} size="xl"></z-icon>
 			</z-button>
 		{/each}
-		<z-button kind="ghost" is-icon aria-label="Color" onclick={openColorRow}>
-			<z-icon name="palette"></z-icon>
+		<z-button size="md" kind="ghost" is-icon aria-label="Color" onclick={openColorRow}>
+			<z-icon name="palette" size="xl"></z-icon>
 		</z-button>
-		<z-button kind="ghost" is-icon aria-label="Link" onclick={openLinkRow}>
-			<z-icon name="link"></z-icon>
+		<z-button size="md" kind="ghost" is-icon aria-label="Link" onclick={openLinkRow}>
+			<z-icon name="link" size="xl"></z-icon>
 		</z-button>
 	</z-toolbar>
 </div>
