@@ -46,6 +46,9 @@
 			editor?.forgetSelection()
 			const unbindTitle = bindInputToText(titleField, getTitleText(doc))
 			const unbindBody = bindBodyToText(bodyField, getBodyText(doc))
+			// Older notes can end in a callout with no line
+			// under it. Adding one now gives a spot to tap.
+			editor?.ensureEndingLine()
 
 			binding.unbind = () => {
 				unbindTitle()
@@ -112,6 +115,12 @@
 		checkBox?.parentElement?.classList.toggle('isChecked')
 	}
 
+	// Deleting the blank line under a final callout puts
+	// it straight back, so the box never traps the caret.
+	const handleBodyInput = () => {
+		editor?.ensureEndingLine()
+	}
+
 	const handleBodyKeyDown = (event: KeyboardEvent) => {
 		const isPlainEnter = event.key === 'Enter' && !event.shiftKey && !event.isComposing
 		if (!isPlainEnter) return
@@ -145,6 +154,7 @@
 			bind:this={bodyElement}
 			onclick={handleBodyClick}
 			onkeydown={handleBodyKeyDown}
+			oninput={handleBodyInput}
 			contenteditable="true"
 			spellcheck="false"
 			role="textbox"

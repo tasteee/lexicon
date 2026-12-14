@@ -51,6 +51,7 @@ export type EditorT = {
 	insertDivider: () => void
 	focusCaret: () => void
 	handleEnterKey: () => boolean
+	ensureEndingLine: () => void
 }
 
 // Holds the editing logic for one editable element.
@@ -271,6 +272,41 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		return true
 	}
 
+	// Builds only the shape that's needed. Building both
+	// moved the line's text into a list that was thrown
+	// away, which emptied every non-list line.
+	const buildNewElements = (kind: BlockKindT, lineElements: Element[]): Element[] => {
+		if (kind.isList) return [buildList(kind, lineElements)]
+		return lineElements.map((lineElement) => buildBlock(kind, lineElement))
+	}
+
+	const checkIsBlankLine = (element: Element | null): boolean => {
+		if (!element) return false
+		const isPlainParagraph = element.localName === 'p' && element.className.trim() === ''
+		const hasText = (element.textContent ?? '').trim() !== ''
+		return isPlainParagraph && !hasText
+	}
+
+	// A callout keeps a blank line under it, so there is
+	// always a spot to tap below the box and leave it.
+	const ensureLineAfterCallout = (element: Element) => {
+		const isCallout = element.matches('.callout')
+		if (!isCallout) return
+		const hasBlankLineAfter = checkIsBlankLine(element.nextElementSibling)
+		if (hasBlankLineAfter) return
+		element.after(buildEmptyParagraph())
+	}
+
+	// A note that ends in a box (callout or quote) gets a
+	// blank last line, so the box is never a dead end.
+	const ensureEndingLine = () => {
+		const lastBlock = bodyElement.lastElementChild
+		if (!lastBlock) return
+		const isBox = lastBlock.matches('.callout, blockquote')
+		if (!isBox) return
+		bodyElement.append(buildEmptyParagraph())
+	}
+
 	const applyBlockKind = (kindName: string) => {
 		const block = getCurrentBlock()
 		const kind = blockKinds[kindName]
@@ -278,12 +314,11 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		const isFixedBlock = block.matches('.embed, hr')
 		if (isFixedBlock) return
 		const lineElements = getBlockLines(block)
-		const buildFromLine = (lineElement: Element) => buildBlock(kind, lineElement)
-		const listElements = [buildList(kind, lineElements)]
-		const blockElements = kind.isList ? [] : lineElements.map(buildFromLine)
-		const newElements = kind.isList ? listElements : blockElements
+		const newElements = buildNewElements(kind, lineElements)
 		block.replaceWith(...newElements)
 		const lastElement = newElements[newElements.length - 1]
+		if (lastElement) ensureLineAfterCallout(lastElement)
+		ensureEndingLine()
 		// In a list the caret belongs in the last item.
 		const lastListItem = lastElement?.lastElementChild ?? undefined
 		const lastItem = kind.isList ? lastListItem : undefined
@@ -380,6 +415,7 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		toggleQuote,
 		insertDivider,
 		focusCaret,
-		handleEnterKey
+		handleEnterKey,
+		ensureEndingLine
 	}
 }
