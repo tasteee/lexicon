@@ -21,6 +21,13 @@ export type NoteSummaryT = {
 	preview: string
 	tags: string[]
 	updatedAt: number
+	updatedByName: string
+	updatedByEmail: string
+}
+
+export type NoteEditorPersonT = {
+	name: string
+	email: string
 }
 
 export type NoteContentT = {
@@ -79,14 +86,22 @@ export const fillNoteDoc = (doc: Y.Doc, content: NoteContentT) => {
 	}, localOrigin)
 }
 
-// Marks the note as just edited, at most once a minute so
+// Marks the note as just edited and by whom. The same
+// person typing on marks it at most once a minute, so
 // typing doesn't pile up history.
-export const touchNoteDoc = (doc: Y.Doc) => {
+export const touchNoteDoc = (doc: Y.Doc, editor: NoteEditorPersonT) => {
 	const metaMap = getMetaMap(doc)
 	const lastTouchedAt = Number(metaMap.get('updatedAt') ?? 0)
 	const isRecent = Date.now() - lastTouchedAt < touchIntervalMs
-	if (isRecent) return
-	doc.transact(() => metaMap.set('updatedAt', Date.now()), localOrigin)
+	const isSameEditor = metaMap.get('updatedByEmail') === editor.email
+	const canSkip = isRecent && isSameEditor
+	if (canSkip) return
+
+	doc.transact(() => {
+		metaMap.set('updatedAt', Date.now())
+		metaMap.set('updatedByName', editor.name)
+		metaMap.set('updatedByEmail', editor.email)
+	}, localOrigin)
 }
 
 // Block ends become spaces so words from separate lines
@@ -113,8 +128,11 @@ export const readNoteSummary = (doc: Y.Doc): NoteSummaryT => {
 	const bodyText = convertHtmlToText(getBodyText(doc).toString())
 	const preview = bodyText.slice(0, maxPreviewLength)
 	const tags = readTags(doc)
-	const updatedAt = Number(getMetaMap(doc).get('updatedAt') ?? 0)
-	return { title, preview, tags, updatedAt }
+	const metaMap = getMetaMap(doc)
+	const updatedAt = Number(metaMap.get('updatedAt') ?? 0)
+	const updatedByName = String(metaMap.get('updatedByName') ?? '')
+	const updatedByEmail = String(metaMap.get('updatedByEmail') ?? '')
+	return { title, preview, tags, updatedAt, updatedByName, updatedByEmail }
 }
 
 export const readNoteContent = (doc: Y.Doc): NoteContentT => {

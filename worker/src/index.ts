@@ -1,5 +1,5 @@
 import { createRandomToken } from './base64'
-import type { EnvT, NoteEntryT, UserT } from './env'
+import type { EnvT, MemberSummaryT, NoteEntryT, NoteListEntryT, UserT } from './env'
 import { finishGoogleSignIn, readSession, startGoogleSignIn } from './google-auth'
 import type { SessionPayloadT } from './google-auth'
 import { readJsonBody, respondToPreflight, respondWithError, respondWithJson, withCors } from './http'
@@ -195,8 +195,17 @@ const routeNoteRequest = async (context: RouteContextT): Promise<Response> => {
 
 // ---------- signed-in routes ----------
 
+// Each note comes with the names of the people on it, so
+// the list can show who a note is shared with.
+const addMembersToEntry = async (env: EnvT, entry: NoteEntryT): Promise<NoteListEntryT> => {
+	const view = await getNoteRoom(env, entry.id).listMembers()
+	const members: MemberSummaryT[] = view.members.map((member) => ({ email: member.email, name: member.name }))
+	return { ...entry, members }
+}
+
 const listNotes = async (env: EnvT, session: SessionPayloadT): Promise<Response> => {
-	const notes = await getUserIndex(env, session.email).listNotes()
+	const entries = await getUserIndex(env, session.email).listNotes()
+	const notes = await Promise.all(entries.map((entry) => addMembersToEntry(env, entry)))
 	return respondWithJson({ notes })
 }
 

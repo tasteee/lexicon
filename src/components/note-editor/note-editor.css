@@ -57,6 +57,12 @@
 	color: var(--text-tertiary);
 }
 
+.note-editor-meta {
+	margin: calc(var(--space-2) * -1) 0 0;
+	color: var(--text-tertiary);
+	font-size: var(--font-size-xs);
+}
+
 .note-editor-body {
 	flex: 1;
 	padding-bottom: calc(var(--control-height-lg) * 3);

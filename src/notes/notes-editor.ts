@@ -34,6 +34,10 @@ const calloutCycle = ['body', 'calloutNeutral', 'calloutRed', 'calloutYellow', '
 const inlineFormatSelector = 'b, strong, i, em, u, s, strike, font, span.mark, span[style]'
 const typingStyleCommands = ['bold', 'italic', 'underline', 'strikeThrough']
 
+// Tags only a browser makes, when it carries a look like a
+// color onto new text. The app's own marks are classes.
+const browserStyleSelector = 'font, span[style]:not(.mark)'
+
 const playIconHtml = '<z-icon name="play" library="fill"></z-icon>'
 
 const embedHtml: Record<string, string> = {
@@ -59,6 +63,7 @@ export type EditorT = {
 	handleEnterKey: () => boolean
 	ensureEndingLine: () => void
 	clearFormattingOnNewLine: () => void
+	removeBrowserStyling: () => void
 }
 
 // Holds the editing logic for one editable element.
@@ -393,6 +398,29 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		turnOffTypingStyles()
 	}
 
+	// Runs as letters are typed. When a browser has wrapped
+	// them in its own styled tag, the tag is taken off and
+	// the caret stays where it was.
+	const removeBrowserStyling = () => {
+		const range = getCaretRange()
+		if (!range) return
+		const lineElement = getCaretLine(range.startContainer)
+		if (!lineElement) return
+		const styledElements = [...lineElement.querySelectorAll(browserStyleSelector)]
+		const hasStyledElements = styledElements.length > 0
+		if (!hasStyledElements) return
+		const caretNode = range.startContainer
+		const caretOffset = range.startOffset
+		for (const styledElement of styledElements) unwrapElement(styledElement)
+		const isCaretNodeKept = bodyElement.contains(caretNode)
+		if (!isCaretNodeKept) return moveCaretInto(lineElement)
+		const caretRange = document.createRange()
+		caretRange.setStart(caretNode, caretOffset)
+		caretRange.collapse(true)
+		state.savedRange = caretRange
+		restoreSelection()
+	}
+
 	const checkIsBlankLine = (element: Element | null): boolean => {
 		if (!element) return false
 		const isPlainParagraph = element.localName === 'p' && element.className.trim() === ''
@@ -530,6 +558,7 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		focusCaret,
 		handleEnterKey,
 		ensureEndingLine,
-		clearFormattingOnNewLine
+		clearFormattingOnNewLine,
+		removeBrowserStyling
 	}
 }

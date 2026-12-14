@@ -26,6 +26,15 @@ export type NoteEntryT = {
 	addedAt: number
 }
 
+export type MemberSummaryT = {
+	email: string
+	name: string
+}
+
+export type NoteListEntryT = NoteEntryT & {
+	members: MemberSummaryT[]
+}
+
 export type MemberT = {
 	email: string
 	name: string

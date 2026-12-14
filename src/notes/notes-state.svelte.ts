@@ -1,8 +1,9 @@
 import type * as Y from 'yjs'
 import { fillNoteDoc, loadNoteDoc, readNoteSummary, setDocChangeListener, touchNoteDoc } from './note-docs'
 import type { NoteContentT } from './note-docs'
-import type { NoteRoleT, NoteT } from './notes-data'
+import type { NoteMemberT, NoteRoleT, NoteT } from './notes-data'
 import { loadNoteRecords, saveNoteRecords } from './notes-store'
+import { accountState } from '../sync/account-state.svelte'
 
 export const allTagsLabel = 'All'
 
@@ -35,7 +36,18 @@ const checkIsOldSample = (note: NoteT): boolean => {
 	return isLocalOnly && oldSampleTitles.has(note.title)
 }
 
-const loadedNotes = loadNoteRecords() ?? []
+// Notes saved by earlier builds lack the sharing and
+// last-edit fields, so they start out empty.
+const fillMissingFields = (note: NoteT): NoteT => {
+	return {
+		...note,
+		members: note.members ?? [],
+		updatedByName: note.updatedByName ?? '',
+		updatedByEmail: note.updatedByEmail ?? ''
+	}
+}
+
+const loadedNotes = (loadNoteRecords() ?? []).map(fillMissingFields)
 const savedNotes = loadedNotes.filter((note) => !checkIsOldSample(note))
 
 // Holds everything the screens share. Components read
@@ -176,7 +188,11 @@ const applySummary = (note: NoteT, doc: Y.Doc) => {
 	note.title = summary.title
 	note.preview = hasPreview ? summary.preview : emptyPreview
 	note.tags = summary.tags
+	const isNewestEdit = summary.updatedAt >= note.updatedAt
 	note.updatedAt = Math.max(note.updatedAt, summary.updatedAt)
+	if (!isNewestEdit) return
+	note.updatedByName = summary.updatedByName
+	note.updatedByEmail = summary.updatedByEmail
 }
 
 const pendingRefreshes = new Set<string>()
@@ -194,8 +210,13 @@ const scheduleRefresh = (noteId: string, doc: Y.Doc) => {
 	})
 }
 
+const getEditorPerson = () => {
+	const user = accountState.user
+	return { name: user?.name ?? '', email: user?.email ?? '' }
+}
+
 setDocChangeListener((noteId, doc, isLocal) => {
-	if (isLocal) touchNoteDoc(doc)
+	if (isLocal) touchNoteDoc(doc, getEditorPerson())
 	scheduleRefresh(noteId, doc)
 })
 
@@ -220,7 +241,10 @@ export const createNote = async (input: NewNoteInputT): Promise<NoteT> => {
 		isPinned: input.isPinned,
 		role: 'owner',
 		ownerEmail: input.ownerEmail,
-		isOnServer: false
+		isOnServer: false,
+		members: [],
+		updatedByName: '',
+		updatedByEmail: ''
 	}
 
 	notesState.notes.unshift(note)
@@ -234,6 +258,7 @@ type ServerNoteInputT = {
 	role: NoteRoleT
 	ownerEmail: string
 	isPinned: boolean
+	members?: NoteMemberT[]
 }
 
 // Adds a note that someone shared, before its content has
@@ -248,7 +273,10 @@ export const addServerNote = (input: ServerNoteInputT): NoteT => {
 		isPinned: input.isPinned,
 		role: input.role,
 		ownerEmail: input.ownerEmail,
-		isOnServer: true
+		isOnServer: true,
+		members: input.members ?? [],
+		updatedByName: '',
+		updatedByEmail: ''
 	}
 
 	notesState.notes.push(note)

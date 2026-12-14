@@ -52,10 +52,19 @@
 
 	const shareView = $derived(getShareView())
 
+	// The note's own copy of who's on it feeds the list and
+	// the line under the title.
+	const copyMembersToNote = () => {
+		const note = getCurrentNote()
+		if (!note) return
+		note.members = share.members.map((member) => ({ email: member.email, name: member.name }))
+	}
+
 	const applyMembers = (body: MembersBodyT) => {
 		share.members = body.members
 		share.ownerEmail = body.ownerEmail
 		share.linkToken = body.linkToken
+		copyMembersToNote()
 	}
 
 	// A note made before signing in goes to the server the
@@ -100,6 +109,7 @@
 
 		share.inviteEmail = ''
 		share.members = [...share.members.filter((member) => member.email !== result.body.member.email), result.body.member]
+		copyMembersToNote()
 		toaster.show('Shared. It shows up when they sign in with that Google account.')
 	}
 
@@ -118,6 +128,7 @@
 		}
 
 		share.members = share.members.filter((member) => member.email !== email)
+		copyMembersToNote()
 	}
 
 	const handleLinkChange = async (event: CustomEvent<{ checked: boolean }>) => {

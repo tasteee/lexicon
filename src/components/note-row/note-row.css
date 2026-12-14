@@ -52,5 +52,16 @@
 }
 
 .note-row-shared {
+	min-width: 0;
 	color: var(--text-tertiary);
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
+.note-row-shared-names {
+	font-size: var(--font-size-xs);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }

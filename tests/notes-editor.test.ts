@@ -138,3 +138,19 @@ test('coloring part of two lines wraps each part on its own line', () => {
 	const expectedHtml = '<p>he<span class="mark isBlue">llo</span></p><p><span class="mark isBlue">wor</span>ld</p>'
 	expect(setup.body.innerHTML).toBe(expectedHtml)
 })
+
+test('a new empty line drops the color mark', () => {
+	const setup = setUp('<p><span class="mark isRed">red</span></p><p><span class="mark isRed"><br></span></p>')
+	placeCaretIn(setup.body.lastElementChild as Element, setup.editor)
+	setup.editor.clearFormattingOnNewLine()
+	expect(setup.body.innerHTML).toBe('<p><span class="mark isRed">red</span></p><p><br></p>')
+})
+
+test('typing sheds a color the browser carried over', () => {
+	const setup = setUp('<p><span class="mark isRed">red</span></p><p><span style="color: red;">hi</span></p>')
+	const typedText = setup.body.lastElementChild?.firstElementChild?.firstChild as Node
+	selectBetween(typedText, 2, typedText, 2, setup.editor)
+	setup.editor.removeBrowserStyling()
+	expect(setup.body.innerHTML).toBe('<p><span class="mark isRed">red</span></p><p>hi</p>')
+	expect(document.getSelection()?.anchorOffset).toBe(2)
+})

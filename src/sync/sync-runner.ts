@@ -1,6 +1,6 @@
 import * as Y from 'yjs'
 import { forgetNoteDoc, loadNoteDoc } from '../notes/note-docs'
-import type { NoteRoleT, NoteT } from '../notes/notes-data'
+import type { NoteMemberT, NoteRoleT, NoteT } from '../notes/notes-data'
 import {
 	addServerNote,
 	getNoteById,
@@ -22,6 +22,7 @@ type ServerNoteT = {
 	role: NoteRoleT
 	ownerEmail: string
 	isPinned: boolean
+	members?: NoteMemberT[]
 }
 
 type NoteListBodyT = { notes: ServerNoteT[] }
@@ -102,6 +103,7 @@ const mergeServerList = async (serverNotes: ServerNoteT[]) => {
 		localNote.role = serverNote.role
 		localNote.ownerEmail = serverNote.ownerEmail
 		localNote.isPinned = serverNote.isPinned
+		localNote.members = serverNote.members ?? []
 	}
 }
 

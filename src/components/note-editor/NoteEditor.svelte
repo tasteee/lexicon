@@ -8,6 +8,7 @@
 	import { closeCurrentNote, setCurrentPinned } from '../../notes/note-actions'
 	import { createEditor } from '../../notes/notes-editor'
 	import type { EditorT } from '../../notes/notes-editor'
+	import { formatNoteTime, getEditorName, getOtherMemberNames, joinNames } from '../../notes/notes-data'
 	import { getCurrentNote, notesState, openOverlay, removeNoteRecord } from '../../notes/notes-state.svelte'
 	import { bindBodyToText, bindInputToText } from '../../notes/text-binding'
 	import { accountState } from '../../sync/account-state.svelte'
@@ -24,6 +25,26 @@
 	const isOnServer = $derived(currentNote?.isOnServer ?? false)
 	const sessionToken = $derived(accountState.token)
 	const canGoLive = $derived(isOnServer && sessionToken !== '')
+	const myEmail = $derived(accountState.user?.email ?? '')
+
+	// "Shared with Ana · Edited Today 3:40 PM by Ana"
+	const buildMetaText = (): string => {
+		const note = currentNote
+		if (!note) return ''
+		const otherNames = getOtherMemberNames(note, myEmail)
+		const isShared = otherNames.length > 0
+		const sharedPart = isShared ? `Shared with ${joinNames(otherNames)}` : ''
+		const hasTime = note.updatedAt > 0
+		const timeText = hasTime ? formatNoteTime(note.updatedAt) : ''
+		const editorName = getEditorName(note, myEmail)
+		const editorText = editorName !== '' ? ` by ${editorName}` : ''
+		const editedPart = hasTime ? `Edited ${timeText}${editorText}` : ''
+		const parts = [sharedPart, editedPart].filter((part) => part !== '')
+		return parts.join(' · ')
+	}
+
+	const metaText = $derived(buildMetaText())
+	const hasMetaText = $derived(metaText !== '')
 
 	$effect(() => {
 		if (bodyElement) editor = createEditor(bodyElement)
@@ -117,12 +138,16 @@
 
 	// Deleting the blank line under a final callout puts
 	// it straight back, so the box never traps the caret.
-	// Enter starts the new line with no bold or the like.
+	// Enter starts the new line with no bold, color or the
+	// like, and typed letters never pick up a color the
+	// browser carried over on its own.
 	const handleBodyInput = (event: Event) => {
 		editor?.ensureEndingLine()
 		const inputType = (event as InputEvent).inputType
 		const isNewLine = inputType === 'insertParagraph'
 		if (isNewLine) editor?.clearFormattingOnNewLine()
+		const isTyping = inputType === 'insertText'
+		if (isTyping) editor?.removeBrowserStyling()
 	}
 
 	const handleBodyKeyDown = (event: KeyboardEvent) => {
@@ -152,6 +177,9 @@
 
 	<div class="note-editor-scroll">
 		<input class="note-editor-title" bind:this={titleInput} autocomplete="off" placeholder="Title" aria-label="Note title" />
+		{#if hasMetaText}
+			<p class="note-editor-meta">{metaText}</p>
+		{/if}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div
 			class="note-content note-editor-body"
