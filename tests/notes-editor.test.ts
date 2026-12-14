@@ -110,3 +110,31 @@ test('text moved down by Enter keeps its styling', () => {
 	setup.editor.clearFormattingOnNewLine()
 	expect(setup.body.innerHTML).toBe(startingHtml)
 })
+
+const selectBetween = (startNode: Node, startOffset: number, endNode: Node, endOffset: number, editor: EditorT) => {
+	const range = document.createRange()
+	range.setStart(startNode, startOffset)
+	range.setEnd(endNode, endOffset)
+	document.getSelection()?.removeAllRanges()
+	document.getSelection()?.addRange(range)
+	editor.rememberSelection()
+}
+
+test('coloring a whole selected line keeps the lines as they were', () => {
+	const setup = setUp('<p>hello</p><p>world</p>')
+	const firstLine = setup.body.firstElementChild as Element
+	const secondLine = setup.body.lastElementChild as Element
+	selectBetween(firstLine.firstChild as Node, 0, secondLine, 0, setup.editor)
+	setup.editor.applyMark('isRed')
+	expect(setup.body.innerHTML).toBe('<p><span class="mark isRed">hello</span></p><p>world</p>')
+})
+
+test('coloring part of two lines wraps each part on its own line', () => {
+	const setup = setUp('<p>hello</p><p>world</p>')
+	const firstText = setup.body.firstElementChild?.firstChild as Node
+	const secondText = setup.body.lastElementChild?.firstChild as Node
+	selectBetween(firstText, 2, secondText, 3, setup.editor)
+	setup.editor.applyMark('isBlue')
+	const expectedHtml = '<p>he<span class="mark isBlue">llo</span></p><p><span class="mark isBlue">wor</span>ld</p>'
+	expect(setup.body.innerHTML).toBe(expectedHtml)
+})

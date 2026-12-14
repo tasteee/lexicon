@@ -92,17 +92,77 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		return selection
 	}
 
+	const collectTextNodes = (node: Node): Text[] => {
+		if (node instanceof Text) return [node]
+		const textNodes: Text[] = []
+		for (const childNode of node.childNodes) textNodes.push(...collectTextNodes(childNode))
+		return textNodes
+	}
+
+	// Text that sits between lines, or inside a check box
+	// or embed, is not part of what the person wrote.
+	const checkIsWritableText = (textNode: Text): boolean => {
+		const parentElement = textNode.parentElement
+		if (!parentElement) return false
+		const isBetweenLines = parentElement === bodyElement || parentElement.matches('ul, ol')
+		if (isBetweenLines) return false
+		const isLocked = parentElement.closest('[contenteditable="false"]') !== null
+		return !isLocked
+	}
+
+	// Splits off the part of a text node that the range
+	// covers, and returns it. Empty when nothing is covered.
+	const takeSelectedPart = (textNode: Text, range: Range): Text | undefined => {
+		const isStartNode = textNode === range.startContainer
+		const isEndNode = textNode === range.endContainer
+		const startOffset = isStartNode ? range.startOffset : 0
+		const endOffset = isEndNode ? range.endOffset : textNode.length
+		const isEmpty = startOffset >= endOffset
+		if (isEmpty) return undefined
+		const selectedNode = startOffset > 0 ? textNode.splitText(startOffset) : textNode
+		const selectedLength = endOffset - startOffset
+		const hasTail = selectedLength < selectedNode.length
+		if (hasTail) selectedNode.splitText(selectedLength)
+		return selectedNode
+	}
+
+	const wrapInMark = (textNode: Text, markClass: string): Element => {
+		const markElement = document.createElement('span')
+		markElement.className = `mark ${markClass}`
+		textNode.replaceWith(markElement)
+		markElement.appendChild(textNode)
+		return markElement
+	}
+
+	// Wraps only the selected text, one piece per text node.
+	// Wrapping the whole range at once pulled whole lines
+	// into the mark, which nested lines and added space.
 	const applyMark = (markClass: string) => {
 		const selection = restoreSelection()
 		const hasRange = selection !== null && selection.rangeCount > 0
 		if (!hasRange) return
 		const range = selection.getRangeAt(0)
 		if (range.collapsed) return
-		const markElement = document.createElement('span')
-		markElement.className = `mark ${markClass}`
-		markElement.appendChild(range.extractContents())
-		range.insertNode(markElement)
-		selection.selectAllChildren(markElement)
+		const allTextNodes = collectTextNodes(range.commonAncestorContainer)
+		const touchedTextNodes = allTextNodes.filter((textNode) => range.intersectsNode(textNode))
+		const writableTextNodes = touchedTextNodes.filter(checkIsWritableText)
+		const selectedParts = writableTextNodes.map((textNode) => takeSelectedPart(textNode, range))
+		const markElements: Element[] = []
+
+		for (const selectedPart of selectedParts) {
+			if (!selectedPart) continue
+			markElements.push(wrapInMark(selectedPart, markClass))
+		}
+
+		const firstMark = markElements[0]
+		const lastMark = markElements[markElements.length - 1]
+		if (!firstMark || !lastMark) return
+		const markedRange = document.createRange()
+		markedRange.setStartBefore(firstMark)
+		markedRange.setEndAfter(lastMark)
+		selection.removeAllRanges()
+		selection.addRange(markedRange)
+		state.savedRange = markedRange.cloneRange()
 	}
 
 	const applyCommand = (commandName: string) => {
