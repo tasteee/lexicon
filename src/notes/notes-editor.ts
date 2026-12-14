@@ -64,6 +64,7 @@ export type EditorT = {
 	ensureEndingLine: () => void
 	clearFormattingOnNewLine: () => void
 	removeBrowserStyling: () => void
+	focusEndOfNote: () => void
 }
 
 // Holds the editing logic for one editable element.
@@ -428,6 +429,18 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		return isPlainParagraph && !hasText
 	}
 
+	// Tapping the space under the last line lands on a
+	// fresh blank line, whatever the last line is. A blank
+	// last line is reused, so taps don't pile up lines.
+	const focusEndOfNote = () => {
+		const lastBlock = bodyElement.lastElementChild
+		const isLastLineBlank = checkIsBlankLine(lastBlock)
+		const blankLine = isLastLineBlank && lastBlock ? lastBlock : buildEmptyParagraph()
+		if (!isLastLineBlank) bodyElement.append(blankLine)
+		bodyElement.focus({ preventScroll: true })
+		moveCaretInto(blankLine)
+	}
+
 	// A callout keeps a blank line under it, so there is
 	// always a spot to tap below the box and leave it.
 	const ensureLineAfterCallout = (element: Element) => {
@@ -559,6 +572,7 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		handleEnterKey,
 		ensureEndingLine,
 		clearFormattingOnNewLine,
-		removeBrowserStyling
+		removeBrowserStyling,
+		focusEndOfNote
 	}
 }

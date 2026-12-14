@@ -130,10 +130,23 @@
 		openOverlay('settings')
 	}
 
+	// A tap in the empty space under the last line, not on
+	// any line, means the person wants to write below it.
+	const checkIsBelowLastLine = (event: MouseEvent): boolean => {
+		const isOnBody = event.target === bodyElement
+		if (!isOnBody) return false
+		const lastBlock = bodyElement?.lastElementChild
+		if (!lastBlock) return true
+		const lastLineBottom = lastBlock.getBoundingClientRect().bottom
+		return event.clientY > lastLineBottom
+	}
+
 	const handleBodyClick = (event: MouseEvent) => {
 		const clickedElement = event.target as HTMLElement
 		const checkBox = clickedElement.closest('.check-box')
 		checkBox?.parentElement?.classList.toggle('isChecked')
+		const isBelowLastLine = checkIsBelowLastLine(event)
+		if (isBelowLastLine) editor?.focusEndOfNote()
 	}
 
 	// Deleting the blank line under a final callout puts

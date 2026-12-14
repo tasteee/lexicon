@@ -65,6 +65,7 @@
 
 .note-editor-body {
 	flex: 1;
-	padding-bottom: calc(var(--control-height-lg) * 3);
+	--note-end-space: calc(var(--font-size-md) * var(--line-height-normal) * 5);
+	padding-bottom: calc(var(--control-height-lg) * 3 + var(--note-end-space));
 	outline: none;
 }

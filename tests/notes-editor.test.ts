@@ -154,3 +154,11 @@ test('typing sheds a color the browser carried over', () => {
 	expect(setup.body.innerHTML).toBe('<p><span class="mark isRed">red</span></p><p>hi</p>')
 	expect(document.getSelection()?.anchorOffset).toBe(2)
 })
+
+test('tapping under the last line lands on a blank line', () => {
+	const setup = setUp('<p>words</p>')
+	setup.editor.focusEndOfNote()
+	expect(setup.body.innerHTML).toBe('<p>words</p><p><br></p>')
+	setup.editor.focusEndOfNote()
+	expect(setup.body.innerHTML).toBe('<p>words</p><p><br></p>')
+})
