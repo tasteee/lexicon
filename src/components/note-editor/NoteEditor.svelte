@@ -117,8 +117,12 @@
 
 	// Deleting the blank line under a final callout puts
 	// it straight back, so the box never traps the caret.
-	const handleBodyInput = () => {
+	// Enter starts the new line with no bold or the like.
+	const handleBodyInput = (event: Event) => {
 		editor?.ensureEndingLine()
+		const inputType = (event as InputEvent).inputType
+		const isNewLine = inputType === 'insertParagraph'
+		if (isNewLine) editor?.clearFormattingOnNewLine()
 	}
 
 	const handleBodyKeyDown = (event: KeyboardEvent) => {

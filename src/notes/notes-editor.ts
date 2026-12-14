@@ -28,6 +28,12 @@ const textSizeCycle = ['body', 'title', 'heading', 'subheading', 'small']
 const listCycle = ['body', 'bullets', 'numbers', 'checklist']
 const calloutCycle = ['body', 'calloutNeutral', 'calloutRed', 'calloutYellow', 'calloutGreen']
 
+// Inline styling that a fresh line should not inherit:
+// the browser's own bold, italic, underline and strike,
+// plus the bar's weight and color marks.
+const inlineFormatSelector = 'b, strong, i, em, u, s, strike, font, span.mark, span[style]'
+const typingStyleCommands = ['bold', 'italic', 'underline', 'strikeThrough']
+
 const playIconHtml = '<z-icon name="play" library="fill"></z-icon>'
 
 const embedHtml: Record<string, string> = {
@@ -52,6 +58,7 @@ export type EditorT = {
 	focusCaret: () => void
 	handleEnterKey: () => boolean
 	ensureEndingLine: () => void
+	clearFormattingOnNewLine: () => void
 }
 
 // Holds the editing logic for one editable element.
@@ -280,6 +287,52 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		return lineElements.map((lineElement) => buildBlock(kind, lineElement))
 	}
 
+	// The line the caret sits on: a list item, or else
+	// the top-level block around it.
+	const getCaretLine = (node: Node): Element | undefined => {
+		const itemElement = findAncestor(node, 'li')
+		if (itemElement) return itemElement
+		const blocks = [...bodyElement.children]
+		return blocks.find((block) => block.contains(node))
+	}
+
+	const unwrapElement = (element: Element) => {
+		element.replaceWith(...element.childNodes)
+	}
+
+	// The browser remembers bold and the like as a typing
+	// style even on an empty line. Each one still on is
+	// switched off so the next letters come out plain.
+	const turnOffTypingStyles = () => {
+		const canQuery = typeof document.queryCommandState === 'function'
+		if (!canQuery) return
+
+		for (const command of typingStyleCommands) {
+			const isOn = document.queryCommandState(command)
+			if (isOn) document.execCommand(command)
+		}
+	}
+
+	// Runs right after Enter. A new empty line starts with
+	// no inline styling. Text that moved down with Enter
+	// keeps the styling it already had.
+	const clearFormattingOnNewLine = () => {
+		const range = getCaretRange()
+		if (!range) return
+		const lineElement = getCaretLine(range.startContainer)
+		if (!lineElement) return
+		const hasText = (lineElement.textContent ?? '').trim() !== ''
+		if (hasText) return
+		const formatElements = [...lineElement.querySelectorAll(inlineFormatSelector)]
+		for (const formatElement of formatElements) unwrapElement(formatElement)
+		const hasBreak = lineElement.querySelector('br') !== null
+		if (!hasBreak) lineElement.appendChild(document.createElement('br'))
+		moveCaretInto(lineElement)
+		const isHeading = lineElement.matches('h2, h3, h4')
+		if (isHeading) return
+		turnOffTypingStyles()
+	}
+
 	const checkIsBlankLine = (element: Element | null): boolean => {
 		if (!element) return false
 		const isPlainParagraph = element.localName === 'p' && element.className.trim() === ''
@@ -416,6 +469,7 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		insertDivider,
 		focusCaret,
 		handleEnterKey,
-		ensureEndingLine
+		ensureEndingLine,
+		clearFormattingOnNewLine
 	}
 }

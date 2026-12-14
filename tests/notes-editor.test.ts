@@ -85,3 +85,28 @@ test('a note never ends in a callout', () => {
 	setup.editor.ensureEndingLine()
 	expect(setup.body.lastElementChild?.localName).toBe('p')
 })
+
+const placeCaretIn = (element: Element, editor: EditorT) => {
+	const range = document.createRange()
+	range.selectNodeContents(element)
+	range.collapse(false)
+	document.getSelection()?.removeAllRanges()
+	document.getSelection()?.addRange(range)
+	editor.rememberSelection()
+}
+
+test('a new empty line drops bold, italic, underline and strike', () => {
+	const startingHtml = '<p><b><i>bold</i></b></p><p><b><i><u><strike><span class="mark isBold"><br></span></strike></u></i></b></p>'
+	const setup = setUp(startingHtml)
+	placeCaretIn(setup.body.lastElementChild as Element, setup.editor)
+	setup.editor.clearFormattingOnNewLine()
+	expect(setup.body.innerHTML).toBe('<p><b><i>bold</i></b></p><p><br></p>')
+})
+
+test('text moved down by Enter keeps its styling', () => {
+	const startingHtml = '<p><b>one</b></p><p><b>two</b></p>'
+	const setup = setUp(startingHtml)
+	placeCaretIn(setup.body.lastElementChild as Element, setup.editor)
+	setup.editor.clearFormattingOnNewLine()
+	expect(setup.body.innerHTML).toBe(startingHtml)
+})
