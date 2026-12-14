@@ -6,11 +6,10 @@ import {
 	getNoteById,
 	notesState,
 	openNote,
-	openOverlay,
 	refreshNoteFromDoc,
 	removeNoteRecord
 } from '../notes/notes-state.svelte'
-import { accountState, checkHasPendingJoin, clearAccount, getIsSignedIn, setSyncStatus, takePendingJoin } from './account-state.svelte'
+import { accountState, clearAccount, getIsSignedIn, setSyncStatus, takePendingJoin } from './account-state.svelte'
 import { callApi, readApiError, setUnauthorizedHandler } from './api-client'
 import { decodeBase64, encodeBase64 } from './base64'
 import { isSyncConfigured } from './sync-config'
@@ -62,9 +61,21 @@ const registerAndSync = async (note: NoteT) => {
 	if (isRegistered) await syncNoteOverHttp(note.id)
 }
 
+const pendingRegistrations = new Map<string, Promise<void>>()
+
 export const registerNoteInBackground = (note: NoteT) => {
 	const canRegister = getIsSignedIn() && !note.isOnServer
-	if (canRegister) void registerAndSync(note)
+	if (!canRegister) return
+	const registration = registerAndSync(note)
+	pendingRegistrations.set(note.id, registration)
+	void registration.finally(() => pendingRegistrations.delete(note.id))
+}
+
+// Lets a delete wait for an upload that's still running,
+// so the note can't come back on the next sync.
+export const waitForRegistration = async (noteId: string) => {
+	const registration = pendingRegistrations.get(noteId)
+	if (registration) await registration
 }
 
 // ---------- the whole list ----------
@@ -176,14 +187,16 @@ const completePendingJoin = async (showToast: ToastT) => {
 
 // ---------- signing out ----------
 
-// Synced notes leave this device. Notes that never synced
-// stay, and upload to whoever signs in next.
+// Every note leaves this device, so the next person to
+// sign in here sees only their own. A last sync first
+// sends any changes that haven't gone up yet.
 export const signOut = async () => {
-	const syncedNotes = notesState.notes.filter((note) => note.isOnServer)
+	await runFullSync()
+	const noteIds = notesState.notes.map((note) => note.id)
 
-	for (const syncedNote of syncedNotes) {
-		removeNoteRecord(syncedNote.id)
-		await forgetNoteDoc(syncedNote.id)
+	for (const noteId of noteIds) {
+		removeNoteRecord(noteId)
+		await forgetNoteDoc(noteId)
 	}
 
 	clearAccount()
@@ -215,15 +228,9 @@ export const startSyncing = (showToast: ToastT) => {
 	const hasToken = accountState.token !== ''
 	const canSync = isSignedIn && hasToken
 	if (canSync) void syncThenJoin(showToast)
-	if (!isSignedIn) openSignInForPendingJoin()
 }
 
 const syncThenJoin = async (showToast: ToastT) => {
 	await runFullSync()
 	await completePendingJoin(showToast)
-}
-
-const openSignInForPendingJoin = () => {
-	const hasPendingJoin = checkHasPendingJoin()
-	if (hasPendingJoin) openOverlay('account')
 }

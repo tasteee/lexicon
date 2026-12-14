@@ -26,14 +26,23 @@ type NotesStateT = {
 	overlay: OverlayT
 }
 
-const savedNotes = loadNoteRecords()
-export const isFirstVisit = savedNotes === null
+// Sample notes from earlier builds that never reached the
+// server. They aren't the person's, so they're dropped.
+const oldSampleTitles = new Set(['Studio day plan', 'Chorus ideas', 'Groceries', 'App ideas', 'Books to read'])
+
+const checkIsOldSample = (note: NoteT): boolean => {
+	const isLocalOnly = !note.isOnServer && note.ownerEmail === ''
+	return isLocalOnly && oldSampleTitles.has(note.title)
+}
+
+const loadedNotes = loadNoteRecords() ?? []
+const savedNotes = loadedNotes.filter((note) => !checkIsOldSample(note))
 
 // Holds everything the screens share. Components read
 // the fields through the getters below and change them
 // through the actions, and Svelte tracks the rest.
 export const notesState = $state<NotesStateT>({
-	notes: savedNotes ?? [],
+	notes: savedNotes,
 	searchText: '',
 	selectedTag: allTagsLabel,
 	currentNoteId: '',
@@ -77,6 +86,10 @@ const checkMatchesSearch = (note: NoteT): boolean => {
 
 const compareNewestFirst = (first: NoteT, second: NoteT): number => {
 	return second.updatedAt - first.updatedAt
+}
+
+export const getHasAnyNotes = (): boolean => {
+	return notesState.notes.length > 0
 }
 
 export const getVisibleNotes = (): NoteT[] => {

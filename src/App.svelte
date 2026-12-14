@@ -2,22 +2,22 @@
 	import { getTheme, subscribeToTheme, toaster } from '@tasteee/zest'
 	import NoteEditor from './components/note-editor/NoteEditor.svelte'
 	import NoteList from './components/note-list/NoteList.svelte'
-	import { addSeedNotesOnFirstVisit } from './notes/note-actions'
+	import SignInScreen from './components/sign-in-screen/SignInScreen.svelte'
 	import { notesState, setTheme } from './notes/notes-state.svelte'
+	import { accountState } from './sync/account-state.svelte'
+	import { isSyncConfigured } from './sync/sync-config'
 	import { startSyncing } from './sync/sync-runner'
 
 	const showToast = (message: string) => {
 		toaster.show(message)
 	}
 
-	// First visit gets the sample notes. Then sync starts,
-	// so they upload once the person signs in.
-	const startApp = async () => {
-		await addSeedNotesOnFirstVisit()
-		startSyncing(showToast)
-	}
+	startSyncing(showToast)
 
-	void startApp()
+	// With sync set up, the notes stay hidden until someone
+	// signs in. A build without a server stays local only.
+	const isSignedIn = $derived(accountState.user !== null)
+	const shouldShowSignIn = $derived(isSyncConfigured && !isSignedIn)
 
 	const rootElement = document.documentElement
 	const keyboardMinimumHeight = 120
@@ -64,6 +64,12 @@
 	})
 </script>
 
-<NoteList />
-<NoteEditor />
+{#if shouldShowSignIn}
+	<SignInScreen />
+{/if}
+
+{#if !shouldShowSignIn}
+	<NoteList />
+	<NoteEditor />
+{/if}
 <z-toaster position="top-center"></z-toaster>

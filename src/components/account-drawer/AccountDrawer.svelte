@@ -64,7 +64,7 @@
 				<z-icon slot="start" name="sign-out"></z-icon>
 				Sign out
 			</z-button>
-			<z-text size="sm" color="muted">Signing out removes synced notes from this device. They stay safe on your account.</z-text>
+			<z-text size="sm" color="muted">Signing out removes your notes from this device. They stay safe on your account.</z-text>
 		{/if}
 
 		{#if !isSignedIn}

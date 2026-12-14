@@ -1,0 +1,22 @@
+.sign-in-screen {
+	position: fixed;
+	top: var(--viewport-top);
+	left: 0;
+	right: 0;
+	height: var(--viewport-height);
+	max-width: var(--column-width);
+	margin: 0 auto;
+	padding: var(--space-6);
+	padding-bottom: calc(var(--space-6) + var(--bar-safe-area));
+	background: var(--surface-page);
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	gap: var(--space-8);
+}
+
+.sign-in-screen-intro {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}

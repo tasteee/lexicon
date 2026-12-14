@@ -5,10 +5,10 @@
 	import PresenceAvatars from '../presence-avatars/PresenceAvatars.svelte'
 	import ShareDrawer from '../share-drawer/ShareDrawer.svelte'
 	import { forgetNoteDoc, getBodyText, getTitleText, loadNoteDoc } from '../../notes/note-docs'
-	import { setCurrentPinned } from '../../notes/note-actions'
+	import { closeCurrentNote, setCurrentPinned } from '../../notes/note-actions'
 	import { createEditor } from '../../notes/notes-editor'
 	import type { EditorT } from '../../notes/notes-editor'
-	import { closeNote, getCurrentNote, notesState, openOverlay, removeNoteRecord } from '../../notes/notes-state.svelte'
+	import { getCurrentNote, notesState, openOverlay, removeNoteRecord } from '../../notes/notes-state.svelte'
 	import { bindBodyToText, bindInputToText } from '../../notes/text-binding'
 	import { accountState } from '../../sync/account-state.svelte'
 	import { connectLiveNote } from '../../sync/live-note.svelte'
@@ -95,7 +95,7 @@
 		const focusedElement = document.activeElement
 		const isFocusedElement = focusedElement instanceof HTMLElement
 		if (isFocusedElement) focusedElement.blur()
-		closeNote()
+		void closeCurrentNote()
 	}
 
 	const handlePinChange = (event: CustomEvent<{ active: boolean }>) => {

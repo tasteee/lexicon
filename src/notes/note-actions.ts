@@ -1,14 +1,14 @@
 import { accountState, getIsSignedIn } from '../sync/account-state.svelte'
 import { callApi, readApiError } from '../sync/api-client'
-import { registerNoteInBackground } from '../sync/sync-runner'
-import { forgetNoteDoc, loadNoteDoc, readNoteContent } from './note-docs'
-import { createSeedNotes } from './notes-data'
+import { registerNoteInBackground, waitForRegistration } from '../sync/sync-runner'
+import { convertHtmlToText, forgetNoteDoc, loadNoteDoc, readNoteContent } from './note-docs'
 import type { NoteT } from './notes-data'
 import {
+	closeNote,
 	closeOverlays,
 	createNote,
 	getCurrentNote,
-	isFirstVisit,
+	getNoteById,
 	openNote,
 	removeNoteRecord
 } from './notes-state.svelte'
@@ -20,19 +20,22 @@ const getOwnerEmail = (): string => {
 	return accountState.user?.email ?? ''
 }
 
-export const addSeedNotesOnFirstVisit = async () => {
-	if (!isFirstVisit) return
-	const seedNotes = createSeedNotes().reverse()
+const creationState = { isCreating: false }
 
-	for (const seedNote of seedNotes) {
-		await createNote({ ...seedNote, ownerEmail: '' })
-	}
-}
-
+// Opening a note's storage takes a moment on a phone, so
+// taps that land while one is being made are ignored.
+// Without this, each extra tap made another empty note.
 export const startNewNote = async () => {
-	const note = await createNote({ title: '', bodyHtml: '<p><br></p>', tags: [], isPinned: false, ownerEmail: getOwnerEmail() })
-	openNote(note.id)
-	registerNoteInBackground(note)
+	if (creationState.isCreating) return
+	creationState.isCreating = true
+
+	try {
+		const note = await createNote({ title: '', bodyHtml: '<p><br></p>', tags: [], isPinned: false, ownerEmail: getOwnerEmail() })
+		openNote(note.id)
+		registerNoteInBackground(note)
+	} finally {
+		creationState.isCreating = false
+	}
 }
 
 export const duplicateCurrentNote = async (): Promise<boolean> => {
@@ -84,4 +87,41 @@ export const deleteCurrentNote = async (): Promise<DeleteOutcomeT> => {
 	removeNoteRecord(note.id)
 	await forgetNoteDoc(note.id)
 	return { isDone: true, message: doneMessage }
+}
+
+// Blocks that count as content even with no words.
+const embedPattern = /<(img|audio|video|iframe|hr)\b/i
+
+const checkIsNoteEmpty = async (noteId: string): Promise<boolean> => {
+	const doc = await loadNoteDoc(noteId)
+	const content = readNoteContent(doc)
+	const hasTitle = content.title.trim() !== ''
+	if (hasTitle) return false
+	const hasText = convertHtmlToText(content.bodyHtml) !== ''
+	if (hasText) return false
+	const hasEmbed = embedPattern.test(content.bodyHtml)
+	return !hasEmbed
+}
+
+// A note you own that's still empty when you leave it is
+// thrown away, here and on the server.
+const discardIfEmpty = async (noteId: string) => {
+	const note = getNoteById(noteId)
+	if (!note) return
+	const isOwner = note.role === 'owner'
+	if (!isOwner) return
+	const isEmpty = await checkIsNoteEmpty(noteId)
+	if (!isEmpty) return
+
+	await waitForRegistration(noteId)
+	const needsServer = note.isOnServer && getIsSignedIn()
+	if (needsServer) await callApi('DELETE', `/notes/${noteId}`)
+	removeNoteRecord(noteId)
+	await forgetNoteDoc(noteId)
+}
+
+export const closeCurrentNote = async () => {
+	const note = getCurrentNote()
+	closeNote()
+	if (note) await discardIfEmpty(note.id)
 }

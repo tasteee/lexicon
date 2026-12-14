@@ -7,6 +7,7 @@
 		getOtherNotes,
 		getPinnedNotes,
 		getTags,
+		getHasAnyNotes,
 		getVisibleNotes,
 		notesState,
 		openOverlay,
@@ -21,7 +22,9 @@
 	const pinnedNotes = $derived(getPinnedNotes())
 	const otherNotes = $derived(getOtherNotes())
 	const hasVisibleNotes = $derived(getVisibleNotes().length > 0)
-	const isEmpty = $derived(!hasVisibleNotes)
+	const hasAnyNotes = $derived(getHasAnyNotes())
+	const isFirstNoteMissing = $derived(!hasAnyNotes)
+	const isFilteredEmpty = $derived(hasAnyNotes && !hasVisibleNotes)
 	const selectedTags = $derived([notesState.selectedTag])
 
 	const handleSearchInput = (event: CustomEvent<{ value: string }>) => {
@@ -87,7 +90,13 @@
 			</div>
 		{/if}
 
-		{#if isEmpty}
+		{#if isFirstNoteMissing}
+			<z-empty-state heading="No notes yet" description="Tap New note to write your first one.">
+				<z-icon slot="icon" name="note-pencil" size="xl"></z-icon>
+			</z-empty-state>
+		{/if}
+
+		{#if isFilteredEmpty}
 			<z-empty-state heading="No notes match" description="Try another search or tag.">
 				<z-icon slot="icon" name="magnifying-glass" size="xl"></z-icon>
 			</z-empty-state>
