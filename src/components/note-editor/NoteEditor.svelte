@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { toaster } from '@tasteee/zest'
 	import EditorBar from '../editor-bar/EditorBar.svelte'
+	import LinkPopover from '../link-popover/LinkPopover.svelte'
 	import NoteSettings from '../note-settings/NoteSettings.svelte'
 	import PresenceAvatars from '../presence-avatars/PresenceAvatars.svelte'
 	import ShareDrawer from '../share-drawer/ShareDrawer.svelte'
 	import { forgetNoteDoc, getBodyText, getTitleText, loadNoteDoc } from '../../notes/note-docs'
 	import { closeCurrentNote, setCurrentPinned } from '../../notes/note-actions'
 	import { createEditor } from '../../notes/notes-editor'
+	import { openLinkAddress } from '../../notes/note-links'
 	import type { EditorT } from '../../notes/notes-editor'
 	import { formatNoteTime, getEditorName, getOtherMemberNames, joinNames } from '../../notes/notes-data'
 	import { getCurrentNote, notesState, openOverlay, removeNoteRecord } from '../../notes/notes-state.svelte'
@@ -141,7 +143,22 @@
 		return event.clientY > lastLineBottom
 	}
 
+	// On a computer, Ctrl or Cmd and a click opens a link
+	// right away. A plain tap shows the link's Open button.
+	const checkIsOpenLinkClick = (event: MouseEvent): boolean => {
+		const isOpenClick = event.ctrlKey || event.metaKey
+		if (!isOpenClick) return false
+		const clickedElement = event.target as HTMLElement
+		const link = clickedElement.closest('a[href]')
+		if (!link) return false
+		event.preventDefault()
+		openLinkAddress(link.getAttribute('href') ?? '')
+		return true
+	}
+
 	const handleBodyClick = (event: MouseEvent) => {
+		const wasLinkOpened = checkIsOpenLinkClick(event)
+		if (wasLinkOpened) return
 		const clickedElement = event.target as HTMLElement
 		const checkBox = clickedElement.closest('.check-box')
 		checkBox?.parentElement?.classList.toggle('isChecked')
@@ -209,6 +226,7 @@
 		></div>
 	</div>
 
+	<LinkPopover {bodyElement} {editor} />
 	<EditorBar {editor} />
 </section>
 
