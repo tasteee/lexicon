@@ -1,1 +1,1 @@
-Temporary build preview for the link popup PR. Safe to delete.
+Screenshots for the link popup pull request. Safe to delete once it is merged.
