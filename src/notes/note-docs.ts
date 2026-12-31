@@ -1,5 +1,6 @@
 import { IndexeddbPersistence } from 'y-indexeddb'
 import * as Y from 'yjs'
+import { forgetNoteMedia } from '../media/media-store'
 import { localOrigin } from './text-binding'
 
 // Every note is a Y.Doc saved in IndexedDB on this device.
@@ -142,11 +143,13 @@ export const readNoteContent = (doc: Y.Doc): NoteContentT => {
 	return { title, bodyHtml, tags }
 }
 
-// Drops the doc from memory and wipes its saved copy.
+// Drops the doc from memory and wipes its saved copy,
+// with the files it showed.
 export const forgetNoteDoc = async (noteId: string) => {
 	const entry = getEntry(noteId)
 	noteDocs.delete(noteId)
 	await entry.whenLoaded
 	await entry.persistence.clearData()
 	entry.doc.destroy()
+	await forgetNoteMedia(noteId).catch(() => undefined)
 }

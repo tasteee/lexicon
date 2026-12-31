@@ -23,7 +23,8 @@ bun run dev
 
 - **List:** search, tag filter, pinned and other notes, empty state, new note button, light and dark theme
 - **Editor:** title, rich text body, pin, settings drawer (pin, duplicate, share, delete with a confirm)
-- **Editor bar:** text size, quote, lists and checklists, callouts, divider, image, audio and video blocks
+- **Editor bar:** text size, quote, lists and checklists, callouts, divider, and image, video and audio buttons that open the device's file picker (or the photo sheet on a phone)
+- **Files:** on a computer, drag images, videos or audio files from the desktop onto the note. They land where you let go. Each file can be up to 50 MB.
 - **Selection bar:** weight, italic, underline, strikethrough, eight text colors, links
 - **Links:** tap a link to show Open and Remove above it. On a computer, Ctrl or Cmd and a click opens it right away.
 - **Sync and sharing:** Google sign-in, notes synced across devices, live shared editing, invite by email or by link, presence avatars. Notes stay editable offline and merge when back online.
@@ -35,8 +36,9 @@ bun run dev
   - Google sign-in, with a signed session token
   - One Durable Object per note: stores the Yjs history, checks who can edit, relays live edits over a WebSocket
   - One Durable Object per person: their note list and pins
+- **Files:** a note's body only names its files with a `<lexicon-media>` tag. The files themselves sit in a separate IndexedDB store on the device, and the tag draws them in its shadow root, so the synced text stays small. In a synced note each file goes up after the text in 1 MB pieces, stored as rows in the note's Durable Object, and other devices fetch and keep it the first time the note shows it. A cut-off upload resumes. Deleting the note deletes its files.
 - **Sharing:** the owner invites by email or turns on a share link. Anyone invited can edit. The owner can remove people or turn the link off.
-- **Limits:** invites send no email; share the link or tell them. Signing out removes synced notes from that device.
+- **Limits:** invites send no email; share the link or tell them. Signing out removes synced notes from that device. Files are up to 50 MB each. A file taken out of a note stays stored until the note is deleted, so undo can bring it back.
 
 ### Free plan limits
 

@@ -162,3 +162,24 @@ test('tapping under the last line lands on a blank line', () => {
 	setup.editor.focusEndOfNote()
 	expect(setup.body.innerHTML).toBe('<p>words</p><p><br></p>')
 })
+
+const buildFileBlock = (): Element => {
+	const element = document.createElement('div')
+	element.className = 'embed'
+	element.setAttribute('contenteditable', 'false')
+	return element
+}
+
+test('files go above an empty line and keep it for typing', () => {
+	const setup = setUp('<p>hello</p><p><br></p>')
+	setup.editor.insertMedia([buildFileBlock()])
+	expect(setup.body.innerHTML).toBe('<p>hello</p><div class="embed" contenteditable="false"></div><p><br></p>')
+})
+
+test('files go below a line with text, with a fresh line after', () => {
+	const setup = setUp('<p>hello</p>')
+	setup.editor.insertMedia([buildFileBlock(), buildFileBlock()])
+	const tags = [...setup.body.children].map((child) => child.localName)
+	expect(tags).toEqual(['p', 'div', 'div', 'p'])
+	expect(setup.body.firstElementChild?.textContent).toBe('hello')
+})

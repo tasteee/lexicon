@@ -3,11 +3,14 @@ import type { EnvT, MemberSummaryT, NoteEntryT, NoteListEntryT, UserT } from './
 import { finishGoogleSignIn, readSession, startGoogleSignIn } from './google-auth'
 import type { SessionPayloadT } from './google-auth'
 import { readJsonBody, respondToPreflight, respondWithError, respondWithJson, withCors } from './http'
+import { mediaChunkBytes } from './note-room'
 
 export { NoteRoom } from './note-room'
 export { UserIndex } from './user-index'
 
 const noteIdPattern = /^[A-Za-z0-9_-]{8,64}$/
+const mediaIdPattern = /^[A-Za-z0-9_-]{8,64}$/
+const chunkIndexPattern = /^\d{1,3}$/
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type RouteContextT = {
@@ -22,6 +25,7 @@ type SyncBodyT = { stateVector?: string; update?: string }
 type PinBodyT = { isPinned?: boolean }
 type InviteBodyT = { email?: string }
 type JoinBodyT = { linkToken?: string }
+type MediaBodyT = { kind?: unknown; type?: unknown; name?: unknown; size?: unknown }
 
 const getNoteRoom = (env: EnvT, noteId: string) => {
 	return env.NOTE_ROOM.get(env.NOTE_ROOM.idFromName(noteId))
@@ -176,6 +180,75 @@ const joinWithLink = async (context: RouteContextT): Promise<Response> => {
 	return respondWithJson({ note: entry })
 }
 
+// ---------- files ----------
+
+// POST media/<id> starts a file, POST media/<id>/<n> sends
+// piece n, GET media/<id> tells what arrived, and GET
+// media/<id>/<n> returns piece n. Anyone on the note can
+// add and read its files.
+const routeMediaRequest = async (context: RouteContextT): Promise<Response> => {
+	const room = getNoteRoom(context.env, context.noteId)
+	const role = await room.getRole(context.session.email)
+	if (!role) return respondNoAccess()
+
+	const mediaId = context.pathParts[3] ?? ''
+	const isMediaIdValid = mediaIdPattern.test(mediaId)
+	if (!isMediaIdValid) return respondNotFound()
+	const chunkPart = context.pathParts[4]
+	const hasChunk = chunkPart !== undefined
+	const isChunkValid = hasChunk && chunkIndexPattern.test(chunkPart)
+	if (hasChunk && !isChunkValid) return respondNotFound()
+	const isTooLong = context.pathParts.length > 5
+	if (isTooLong) return respondNotFound()
+	const chunkIndex = Number(chunkPart ?? -1)
+	const method = context.request.method
+
+	if (method === 'POST' && !hasChunk) return startMedia(context, mediaId)
+	if (method === 'POST' && hasChunk) return saveMediaChunk(context, mediaId, chunkIndex)
+	if (method === 'GET' && !hasChunk) return readMediaInfo(context, mediaId)
+	if (method === 'GET' && hasChunk) return readMediaChunk(context, mediaId, chunkIndex)
+	return respondNotFound()
+}
+
+const startMedia = async (context: RouteContextT, mediaId: string): Promise<Response> => {
+	const body = await readJsonBody<MediaBodyT>(context.request)
+	const kind = typeof body?.kind === 'string' ? body.kind : ''
+	const type = typeof body?.type === 'string' ? body.type : ''
+	const name = typeof body?.name === 'string' ? body.name : ''
+	const size = typeof body?.size === 'number' ? body.size : 0
+	const result = await getNoteRoom(context.env, context.noteId).startMedia(mediaId, { kind, type, name, size })
+	if ('error' in result) return respondWithError(400, result.error)
+	return respondWithJson(result)
+}
+
+const saveMediaChunk = async (context: RouteContextT, mediaId: string, chunkIndex: number): Promise<Response> => {
+	const lengthHeader = Number(context.request.headers.get('Content-Length') ?? 0)
+	const isTooBig = lengthHeader > mediaChunkBytes
+	if (isTooBig) return respondWithError(413, 'That piece is too big.')
+	const data = await context.request.arrayBuffer()
+	const isPieceTooBig = data.byteLength > mediaChunkBytes
+	if (isPieceTooBig) return respondWithError(413, 'That piece is too big.')
+	const problem = await getNoteRoom(context.env, context.noteId).saveMediaChunk(mediaId, chunkIndex, data)
+	const hasProblem = problem !== ''
+	if (hasProblem) return respondWithError(400, problem)
+	return respondWithJson({ saved: chunkIndex })
+}
+
+const readMediaInfo = async (context: RouteContextT, mediaId: string): Promise<Response> => {
+	const media = await getNoteRoom(context.env, context.noteId).readMediaInfo(mediaId)
+	if (!media) return respondNotFound()
+	return respondWithJson({ media })
+}
+
+// Files never change once sent, so a device may keep a
+// piece as long as it likes.
+const readMediaChunk = async (context: RouteContextT, mediaId: string, chunkIndex: number): Promise<Response> => {
+	const data = await getNoteRoom(context.env, context.noteId).readMediaChunk(mediaId, chunkIndex)
+	if (!data) return respondNotFound()
+	const headers = { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, max-age=31536000, immutable' }
+	return new Response(data, { headers })
+}
+
 const routeNoteRequest = async (context: RouteContextT): Promise<Response> => {
 	const method = context.request.method
 	const action = context.pathParts[2] ?? ''
@@ -190,6 +263,7 @@ const routeNoteRequest = async (context: RouteContextT): Promise<Response> => {
 	if (routeKey === 'POST link') return setShareLink(context, true)
 	if (routeKey === 'DELETE link') return setShareLink(context, false)
 	if (routeKey === 'POST join') return joinWithLink(context)
+	if (action === 'media') return routeMediaRequest(context)
 	return respondNotFound()
 }
 

@@ -7,9 +7,11 @@ import { initTheme } from '@tasteee/zest'
 import { mount } from 'svelte'
 import App from './App.svelte'
 import { registerNoteIcons } from './icons/register-icons'
+import { registerMediaElement } from './media/media-element'
 import { loadAccount } from './sync/account-state.svelte'
 
 registerNoteIcons()
+registerMediaElement()
 initTheme()
 loadAccount()
 

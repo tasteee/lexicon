@@ -206,6 +206,14 @@
 	-webkit-user-select: none;
 }
 
+/* A file someone added. It draws itself, so the box */
+/* styles above stay off it. */
+lexicon-media.embed.isMedia {
+	display: block;
+	border: none;
+	background: none;
+}
+
 .embed.isImage,
 .embed.isVideo {
 	aspect-ratio: 16 / 9;

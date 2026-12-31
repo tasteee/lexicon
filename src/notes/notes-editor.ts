@@ -39,12 +39,31 @@ const typingStyleCommands = ['bold', 'italic', 'underline', 'strikeThrough']
 // color onto new text. The app's own marks are classes.
 const browserStyleSelector = 'font, span[style]:not(.mark)'
 
-const playIconHtml = '<z-icon name="play" library="fill"></z-icon>'
+// Blocks that hold no text of their own: files and
+// dividers. Line tools leave them alone.
+const fixedBlockSelector = '.embed, lexicon-media, hr'
 
-const embedHtml: Record<string, string> = {
-	image: '<div class="embed isImage" contenteditable="false"><z-icon name="image" size="xl"></z-icon>Image</div>',
-	video: `<div class="embed isVideo" contenteditable="false">${playIconHtml}Video, 02:14</div>`,
-	audio: `<div class="embed isAudio" contenteditable="false">${playIconHtml}<z-progress value="0" size="sm" aria-label="Playback"></z-progress><span class="embed-time">01:11</span></div>`
+type CaretPositionLikeT = { offsetNode: Node; offset: number }
+
+type PointDocumentT = Document & {
+	caretPositionFromPoint?: (x: number, y: number) => CaretPositionLikeT | null
+	caretRangeFromPoint?: (x: number, y: number) => Range | null
+}
+
+// Firefox has caretPositionFromPoint, Safari and Chrome
+// caretRangeFromPoint.
+const getRangeAtPoint = (x: number, y: number): Range | undefined => {
+	const pointDocument = document as PointDocumentT
+	const position = pointDocument.caretPositionFromPoint?.(x, y)
+
+	if (position) {
+		const range = document.createRange()
+		range.setStart(position.offsetNode, position.offset)
+		range.collapse(true)
+		return range
+	}
+
+	return pointDocument.caretRangeFromPoint?.(x, y) ?? undefined
 }
 
 export type EditorT = {
@@ -55,7 +74,8 @@ export type EditorT = {
 	applyLink: (linkAddress: string) => void
 	removeLink: (linkElement: HTMLAnchorElement) => void
 	applyBlockKind: (kindName: string) => void
-	insertEmbed: (embedName: string) => void
+	insertMedia: (mediaElements: Element[]) => void
+	placeCaretAtPoint: (x: number, y: number) => boolean
 	cycleTextSize: () => void
 	cycleList: () => void
 	cycleCallout: () => void
@@ -490,7 +510,7 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		const block = getCurrentBlock()
 		const kind = blockKinds[kindName]
 		if (!block || !kind) return
-		const isFixedBlock = block.matches('.embed, hr')
+		const isFixedBlock = block.matches(fixedBlockSelector)
 		if (isFixedBlock) return
 		const lineElements = getBlockLines(block)
 		const newElements = buildNewElements(kind, lineElements)
@@ -553,7 +573,7 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 	const insertDivider = () => {
 		const dividerElement = document.createElement('hr')
 		const block = getCurrentBlock()
-		const isFixedBlock = block !== undefined && block.matches('.embed, hr')
+		const isFixedBlock = block !== undefined && block.matches(fixedBlockSelector)
 		const hasText = block !== undefined && (block.textContent ?? '').trim() !== ''
 		const isEmptyLine = block !== undefined && !isFixedBlock && !hasText
 
@@ -570,14 +590,44 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		focusCaret()
 	}
 
-	const insertEmbed = (embedName: string) => {
-		const embedMarkup = embedHtml[embedName] ?? ''
-		const html = `${embedMarkup}<p><br></p>`
+	// Files go in as blocks of their own. An empty line
+	// keeps its place under them, so typing carries on
+	// right below. A line with text gets them after it,
+	// with a fresh line to land on.
+	const insertMedia = (mediaElements: Element[]) => {
+		const firstElement = mediaElements[0]
+		if (!firstElement) return
 		const block = getCurrentBlock()
-		if (!block) return bodyElement.insertAdjacentHTML('beforeend', html)
-		block.insertAdjacentHTML('afterend', html)
-		const embedElement = block.nextElementSibling
-		if (embedElement) embedElement.scrollIntoView({ block: 'center', behavior: 'smooth' })
+		const isEmptyLine = checkIsBlankLine(block ?? null)
+
+		if (block && isEmptyLine) {
+			block.before(...mediaElements)
+			moveCaretInto(block)
+			firstElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+			return
+		}
+
+		const paragraphElement = buildEmptyParagraph()
+		if (block) block.after(...mediaElements, paragraphElement)
+		if (!block) bodyElement.append(...mediaElements, paragraphElement)
+		moveCaretInto(paragraphElement)
+		firstElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+	}
+
+	// A drop lands where the pointer is. Returns false when
+	// that spot isn't inside the note body.
+	const placeCaretAtPoint = (x: number, y: number): boolean => {
+		const range = getRangeAtPoint(x, y)
+		if (!range) return false
+		const isInsideBody = bodyElement.contains(range.startContainer)
+		if (!isInsideBody) return false
+		const isBetweenBlocks = range.startContainer === bodyElement
+		const blocks = [...bodyElement.children]
+		const blockBefore = blocks[range.startOffset - 1] ?? blocks[0]
+		if (isBetweenBlocks && blockBefore) range.selectNodeContents(blockBefore)
+		if (isBetweenBlocks) range.collapse(false)
+		state.savedRange = range
+		return true
 	}
 
 	return {
@@ -588,7 +638,8 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		applyLink,
 		removeLink,
 		applyBlockKind,
-		insertEmbed,
+		insertMedia,
+		placeCaretAtPoint,
 		cycleTextSize,
 		cycleList,
 		cycleCallout,
