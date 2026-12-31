@@ -1,4 +1,5 @@
 import { checkBoxHtml } from './notes-data'
+import { getOpenableAddress } from './note-links'
 
 type BlockKindT = {
 	tag: string
@@ -52,6 +53,7 @@ export type EditorT = {
 	applyMark: (markClass: string) => void
 	applyCommand: (commandName: string) => void
 	applyLink: (linkAddress: string) => void
+	removeLink: (linkElement: HTMLAnchorElement) => void
 	applyBlockKind: (kindName: string) => void
 	insertEmbed: (embedName: string) => void
 	cycleTextSize: () => void
@@ -176,9 +178,32 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		document.execCommand(commandName)
 	}
 
+	// "example.com" is saved as "https://example.com", so
+	// the link opens the site and not a page of this app.
 	const applyLink = (linkAddress: string) => {
+		const address = getOpenableAddress(linkAddress)
+		const isOpenable = address !== ''
+		if (!isOpenable) return
 		restoreSelection()
-		document.execCommand('createLink', false, linkAddress)
+		document.execCommand('createLink', false, address)
+	}
+
+	// Keeps the link's text in place and drops the link,
+	// with the caret left at the end of that text.
+	const removeLink = (linkElement: HTMLAnchorElement) => {
+		const isInBody = bodyElement.contains(linkElement)
+		if (!isInBody) return
+		const childNodes = [...linkElement.childNodes]
+		const lastChild = childNodes[childNodes.length - 1]
+		linkElement.replaceWith(...childNodes)
+		if (!lastChild) return
+		const range = document.createRange()
+		range.setStartAfter(lastChild)
+		range.collapse(true)
+		const selection = document.getSelection()
+		selection?.removeAllRanges()
+		selection?.addRange(range)
+		state.savedRange = range.cloneRange()
 	}
 
 	const getCurrentBlock = (): Element | undefined => {
@@ -561,6 +586,7 @@ export const createEditor = (bodyElement: HTMLElement): EditorT => {
 		applyMark,
 		applyCommand,
 		applyLink,
+		removeLink,
 		applyBlockKind,
 		insertEmbed,
 		cycleTextSize,

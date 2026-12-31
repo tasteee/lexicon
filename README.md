@@ -25,6 +25,7 @@ bun run dev
 - **Editor:** title, rich text body, pin, settings drawer (pin, duplicate, share, delete with a confirm)
 - **Editor bar:** text size, quote, lists and checklists, callouts, divider, image, audio and video blocks
 - **Selection bar:** weight, italic, underline, strikethrough, eight text colors, links
+- **Links:** tap a link to show Open and Remove above it. On a computer, Ctrl or Cmd and a click opens it right away.
 - **Sync and sharing:** Google sign-in, notes synced across devices, live shared editing, invite by email or by link, presence avatars. Notes stay editable offline and merge when back online.
 
 ## How sync works
