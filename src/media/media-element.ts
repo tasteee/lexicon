@@ -170,9 +170,10 @@ class LexiconMedia extends HTMLElement {
 		return image
 	}
 
-	buildVideo(url: string): HTMLElement {
+	buildVideo(url: string, name: string): HTMLElement {
 		const video = document.createElement('video')
 		video.className = 'media-video'
+		video.setAttribute('aria-label', name)
 		video.src = url
 		video.controls = true
 		video.preload = 'metadata'
@@ -202,7 +203,7 @@ class LexiconMedia extends HTMLElement {
 		const isImage = record.kind === 'image'
 		const isVideo = record.kind === 'video'
 		if (isImage) return content.replaceChildren(this.buildImage(url, record.name))
-		if (isVideo) return content.replaceChildren(this.buildVideo(url))
+		if (isVideo) return content.replaceChildren(this.buildVideo(url, record.name))
 		content.replaceChildren(this.buildAudio(url, record.name))
 	}
 }

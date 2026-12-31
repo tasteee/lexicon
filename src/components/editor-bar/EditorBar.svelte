@@ -3,6 +3,7 @@
 	import ColorDot from '../color-dot/ColorDot.svelte'
 	import { mediaAccept } from '../../media/media-files'
 	import { addFilesToNote } from '../../media/media-insert'
+	import { mediaProgress } from '../../media/media-progress.svelte'
 	import type { MediaKindT } from '../../media/media-store'
 	import type { EditorT } from '../../notes/notes-editor'
 	import { closeBarRow, notesState, setBarMode, toggleBarRow } from '../../notes/notes-state.svelte'
@@ -182,6 +183,14 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="editor-bar" data-theme={barTheme} onpointerdown={handleBarPointerDown}>
+	{#if mediaProgress.isBusy}
+		<div class="editor-bar-progress" role="status">
+			<span class="editor-bar-progress-label">{mediaProgress.label}</span>
+			<z-progress value={mediaProgress.percent} size="sm" aria-label="Progress"></z-progress>
+			<span class="editor-bar-progress-percent">{mediaProgress.percent}%</span>
+		</div>
+	{/if}
+
 	<z-toolbar class="editor-bar-row" class:isOpen={isWeightOpen} aria-label="Text weight">
 		{#each weights as weight (weight.markClass)}
 			<z-button size="md" kind="ghost" onclick={() => applyMark(weight.markClass)}>

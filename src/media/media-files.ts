@@ -1,9 +1,20 @@
 import type { MediaKindT } from './media-store'
 
-// The largest file a note takes. Bigger files are turned
-// away with a message before anything is saved.
+// The largest file a note keeps, after shrinking. A file
+// that's still bigger is turned away with a message
+// before anything is saved.
 export const maxMediaBytes = 50 * 1024 * 1024
 export const maxMediaLabel = '50 MB'
+
+// The largest file the app will try to shrink. Videos and
+// long audio usually come out far smaller.
+const maxOriginalBytes: Record<MediaKindT, number> = {
+	image: 100 * 1024 * 1024,
+	video: 2 * 1024 * 1024 * 1024,
+	audio: 1024 * 1024 * 1024
+}
+
+const maxOriginalLabels: Record<MediaKindT, string> = { image: '100 MB', video: '2 GB', audio: '1 GB' }
 
 // Files go to the server in pieces this big, one stored
 // row each. The server's rows hold up to 2 MB.
@@ -64,12 +75,20 @@ export const getMediaKind = (file: FileLikeT): MediaKindT | undefined => {
 
 export type FileCheckT = { isOk: true; kind: MediaKindT } | { isOk: false; message: string }
 
+// Checks a file as it was picked, before shrinking.
 export const checkMediaFile = (file: FileLikeT): FileCheckT => {
 	const kind = getMediaKind(file)
 	if (!kind) return { isOk: false, message: `${file.name} isn't an image, video or audio file` }
-	const isTooBig = file.size > maxMediaBytes
-	if (isTooBig) return { isOk: false, message: `${file.name} is over ${maxMediaLabel}` }
+	const isTooBig = file.size > maxOriginalBytes[kind]
+	if (isTooBig) return { isOk: false, message: `${file.name} is over ${maxOriginalLabels[kind]}, too big to shrink here` }
 	return { isOk: true, kind }
+}
+
+// Checks a file once it's been shrunk, before it's saved.
+export const checkFinalSize = (file: FileLikeT): string => {
+	const isTooBig = file.size > maxMediaBytes
+	if (isTooBig) return `${file.name} is still over ${maxMediaLabel} after shrinking`
+	return ''
 }
 
 const idCharacters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
