@@ -159,4 +159,55 @@ describe('lexicon api', () => {
 		const badStart = await fetch(`${apiUrl}/auth/google?return=${encodeURIComponent('https://evil.example/')}`, { redirect: 'manual' })
 		expect(badStart.status).toBe(400)
 	})
+	test('files go up in pieces and come back whole, for members only', async () => {
+		const owner = await createTestUser('owner')
+		const stranger = await createTestUser('stranger')
+		const noteId = crypto.randomUUID()
+		await callApi(owner, 'POST', `/notes/${noteId}`)
+
+		const chunkBytes = 1024 * 1024
+		const size = chunkBytes + 1500
+		const bytes = new Uint8Array(size).map((_, index) => index % 251)
+		const mediaPath = `/notes/${noteId}/media/test-media-0001`
+		const info = { kind: 'image', type: 'image/png', name: 'photo.png', size }
+
+		const started = await callApi(owner, 'POST', mediaPath, info)
+		expect(started.status).toBe(200)
+		expect((started.json.media as { chunkCount: number }).chunkCount).toBe(2)
+
+		const blocked = await callApi(stranger, 'POST', mediaPath, info)
+		expect(blocked.status).toBe(403)
+
+		const tooBig = await callApi(owner, 'POST', `/notes/${noteId}/media/test-media-0002`, { ...info, size: 60 * chunkBytes })
+		expect(tooBig.status).toBe(400)
+
+		const sendPiece = async (index: number, piece: Uint8Array) => {
+			const headers = { Authorization: `Bearer ${owner.token}`, Origin: appOrigin, 'Content-Type': 'application/octet-stream' }
+			return fetch(`${apiUrl}${mediaPath}/${index}`, { method: 'POST', headers, body: piece })
+		}
+
+		const wrongSize = await sendPiece(1, bytes.slice(chunkBytes, chunkBytes + 10))
+		expect(wrongSize.status).toBe(400)
+		expect((await sendPiece(0, bytes.slice(0, chunkBytes))).status).toBe(200)
+
+		// Starting again resumes from the pieces that arrived.
+		const resumed = await callApi(owner, 'POST', mediaPath, info)
+		expect((resumed.json.media as { receivedChunks: number[] }).receivedChunks).toEqual([0])
+		expect((await sendPiece(1, bytes.slice(chunkBytes))).status).toBe(200)
+
+		const finished = await callApi(owner, 'GET', mediaPath)
+		expect((finished.json.media as { isComplete: boolean }).isComplete).toBe(true)
+
+		const readPiece = async (index: number) => {
+			const headers = { Authorization: `Bearer ${owner.token}`, Origin: appOrigin }
+			const response = await fetch(`${apiUrl}${mediaPath}/${index}`, { headers })
+			return new Uint8Array(await response.arrayBuffer())
+		}
+
+		const firstPiece = await readPiece(0)
+		const secondPiece = await readPiece(1)
+		const joined = new Uint8Array([...firstPiece, ...secondPiece])
+		expect(joined.length).toBe(size)
+		expect(joined.every((value, index) => value === bytes[index])).toBe(true)
+	})
 })

@@ -1,3 +1,6 @@
+import { listMediaIds } from '../media/media-files'
+import { copyNoteMedia } from '../media/media-store'
+import { checkCanSyncMedia, findMediaRecord } from '../media/media-sync'
 import { accountState, getIsSignedIn } from '../sync/account-state.svelte'
 import { callApi, readApiError } from '../sync/api-client'
 import { registerNoteInBackground, waitForRegistration } from '../sync/sync-runner'
@@ -45,8 +48,18 @@ export const duplicateCurrentNote = async (): Promise<boolean> => {
 	const content = readNoteContent(doc)
 	const copyTitle = `${content.title} copy`
 	const copy = await createNote({ title: copyTitle, bodyHtml: content.bodyHtml, tags: content.tags, isPinned: false, ownerEmail: getOwnerEmail() })
+	await copyMediaToNote(note, copy.id, content.bodyHtml)
 	registerNoteInBackground(copy)
 	return true
+}
+
+// The copy shows the same files, so it gets its own copy
+// of each. Ones only on the server are fetched first.
+const copyMediaToNote = async (note: NoteT, copyId: string, bodyHtml: string) => {
+	const mediaIds = listMediaIds(bodyHtml)
+	const canDownload = checkCanSyncMedia(note.isOnServer)
+	await Promise.all(mediaIds.map((mediaId) => findMediaRecord(note.id, mediaId, canDownload).catch(() => undefined)))
+	await copyNoteMedia(note.id, copyId, mediaIds)
 }
 
 const savePinOnServer = async (note: NoteT) => {
@@ -90,7 +103,7 @@ export const deleteCurrentNote = async (): Promise<DeleteOutcomeT> => {
 }
 
 // Blocks that count as content even with no words.
-const embedPattern = /<(img|audio|video|iframe|hr)\b/i
+const embedPattern = /<(img|audio|video|iframe|hr|lexicon-media)\b/i
 
 const checkIsNoteEmpty = async (noteId: string): Promise<boolean> => {
 	const doc = await loadNoteDoc(noteId)

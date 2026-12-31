@@ -1,5 +1,10 @@
 <script lang="ts">
+	import { toaster } from '@tasteee/zest'
 	import ColorDot from '../color-dot/ColorDot.svelte'
+	import { mediaAccept } from '../../media/media-files'
+	import { addFilesToNote } from '../../media/media-insert'
+	import { mediaProgress } from '../../media/media-progress.svelte'
+	import type { MediaKindT } from '../../media/media-store'
 	import type { EditorT } from '../../notes/notes-editor'
 	import { closeBarRow, notesState, setBarMode, toggleBarRow } from '../../notes/notes-state.svelte'
 	import './editor-bar.css'
@@ -38,15 +43,45 @@
 
 	// The bar that is always there. Every button acts on
 	// the line the caret is in. No menus.
+	const addPickedFiles = async (files: File[]) => {
+		const editor = props.editor
+		const noteId = notesState.currentNoteId
+		const canAdd = editor !== undefined && noteId !== '' && files.length > 0
+		if (!canAdd) return
+		const outcome = await addFilesToNote(editor, noteId, files)
+		for (const message of outcome.messages) toaster.show(message)
+	}
+
+	// Opens the device's own file picker, or the photo and
+	// camera sheet on a phone. The input lives only until
+	// a choice is made.
+	const pickFiles = (kind: MediaKindT) => {
+		const input = document.createElement('input')
+		input.type = 'file'
+		input.accept = mediaAccept[kind]
+		input.multiple = true
+		input.hidden = true
+
+		input.addEventListener('change', () => {
+			const files = [...(input.files ?? [])]
+			input.remove()
+			void addPickedFiles(files)
+		})
+
+		input.addEventListener('cancel', () => input.remove())
+		document.body.append(input)
+		input.click()
+	}
+
 	const lineTools: LineToolT[] = [
 		{ label: 'Text size', icon: 'text-aa', run: () => props.editor?.cycleTextSize() },
 		{ label: 'Quote', icon: 'quotes', run: () => props.editor?.toggleQuote() },
 		{ label: 'List', icon: 'list-bullets', run: () => props.editor?.cycleList() },
 		{ label: 'Callout', icon: 'megaphone', run: () => props.editor?.cycleCallout() },
 		{ label: 'Divider', icon: 'minus', run: () => props.editor?.insertDivider() },
-		{ label: 'Image', icon: 'image', run: () => props.editor?.insertEmbed('image') },
-		{ label: 'Audio', icon: 'music-notes', run: () => props.editor?.insertEmbed('audio') },
-		{ label: 'Video', icon: 'video', run: () => props.editor?.insertEmbed('video') }
+		{ label: 'Image', icon: 'image', run: () => pickFiles('image') },
+		{ label: 'Audio', icon: 'music-notes', run: () => pickFiles('audio') },
+		{ label: 'Video', icon: 'video', run: () => pickFiles('video') }
 	]
 
 	const selectionTools: SelectionToolT[] = [
@@ -148,6 +183,14 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="editor-bar" data-theme={barTheme} onpointerdown={handleBarPointerDown}>
+	{#if mediaProgress.isBusy}
+		<div class="editor-bar-progress" role="status">
+			<span class="editor-bar-progress-label">{mediaProgress.label}</span>
+			<z-progress value={mediaProgress.percent} size="sm" aria-label="Progress"></z-progress>
+			<span class="editor-bar-progress-percent">{mediaProgress.percent}%</span>
+		</div>
+	{/if}
+
 	<z-toolbar class="editor-bar-row" class:isOpen={isWeightOpen} aria-label="Text weight">
 		{#each weights as weight (weight.markClass)}
 			<z-button size="md" kind="ghost" onclick={() => applyMark(weight.markClass)}>

@@ -5,6 +5,7 @@
 	import NoteSettings from '../note-settings/NoteSettings.svelte'
 	import PresenceAvatars from '../presence-avatars/PresenceAvatars.svelte'
 	import ShareDrawer from '../share-drawer/ShareDrawer.svelte'
+	import { addFilesToNote } from '../../media/media-insert'
 	import { forgetNoteDoc, getBodyText, getTitleText, loadNoteDoc } from '../../notes/note-docs'
 	import { closeCurrentNote, setCurrentPinned } from '../../notes/note-actions'
 	import { createEditor } from '../../notes/notes-editor'
@@ -180,6 +181,53 @@
 		if (isTyping) editor?.removeBrowserStyling()
 	}
 
+	// ---------- dropping files in ----------
+
+	let isDraggingFiles = $state(false)
+
+	const checkHasFiles = (event: DragEvent): boolean => {
+		const types = event.dataTransfer?.types ?? []
+		return [...types].includes('Files')
+	}
+
+	// The whole window takes a drop while a note is open, so
+	// a file let go beside the column still lands in the
+	// note instead of opening in the tab.
+	const handleWindowDragOver = (event: DragEvent) => {
+		const isEditorOpen = notesState.screen === 'editor'
+		const hasFiles = checkHasFiles(event)
+		if (!isEditorOpen || !hasFiles) return
+		event.preventDefault()
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+		isDraggingFiles = true
+	}
+
+	// Leaving to a spot outside the window ends the drag.
+	const handleWindowDragLeave = (event: DragEvent) => {
+		const isLeavingWindow = event.relatedTarget === null
+		if (isLeavingWindow) isDraggingFiles = false
+	}
+
+	const handleWindowDrop = (event: DragEvent) => {
+		isDraggingFiles = false
+		const hasFiles = checkHasFiles(event)
+		const isEditorOpen = notesState.screen === 'editor'
+		if (!hasFiles || !isEditorOpen) return
+		event.preventDefault()
+		const files = [...(event.dataTransfer?.files ?? [])]
+		const noteId = currentNoteId
+		const canAdd = editor !== undefined && noteId !== '' && files.length > 0
+		if (!canAdd || !editor) return
+		const isOnLine = editor.placeCaretAtPoint(event.clientX, event.clientY)
+		if (!isOnLine) editor.forgetSelection()
+		void addDroppedFiles(editor, noteId, files)
+	}
+
+	const addDroppedFiles = async (noteEditor: EditorT, noteId: string, files: File[]) => {
+		const outcome = await addFilesToNote(noteEditor, noteId, files)
+		for (const message of outcome.messages) toaster.show(message)
+	}
+
 	const handleBodyKeyDown = (event: KeyboardEvent) => {
 		const isPlainEnter = event.key === 'Enter' && !event.shiftKey && !event.isComposing
 		if (!isPlainEnter) return
@@ -189,7 +237,9 @@
 	}
 </script>
 
-<section class="note-editor">
+<svelte:window ondragover={handleWindowDragOver} ondragleave={handleWindowDragLeave} ondrop={handleWindowDrop} />
+
+<section class="note-editor" class:isDraggingFiles>
 	<div class="note-editor-top">
 		<z-button kind="ghost" is-icon aria-label="Back to notes" onclick={handleBack}>
 			<z-icon name="caret-left"></z-icon>
@@ -224,6 +274,11 @@
 			aria-multiline="true"
 			aria-label="Note body"
 		></div>
+	</div>
+
+	<div class="note-editor-drop" aria-hidden="true">
+		<z-icon name="plus" size="xl"></z-icon>
+		<span>Drop to add to the note</span>
 	</div>
 
 	<LinkPopover {bodyElement} {editor} />

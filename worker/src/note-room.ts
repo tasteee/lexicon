@@ -19,6 +19,12 @@ import type { AwarenessClockT } from './yjs-messages'
 // Past this many stored updates, they're merged into one.
 const compactionThreshold = 200
 
+// Files in a note are kept beside its text, cut into
+// pieces that each fit one stored row (rows hold 2 MB).
+export const mediaChunkBytes = 1024 * 1024
+export const maxMediaBytes = 50 * 1024 * 1024
+const mediaKinds = ['image', 'video', 'audio']
+
 type MemberRowT = {
 	email: string
 	name: string
@@ -33,6 +39,38 @@ type UpdateRowT = {
 type MetaRowT = {
 	value: string
 }
+
+type MediaRowT = {
+	id: string
+	kind: string
+	type: string
+	name: string
+	size: number
+	chunkCount: number
+}
+
+type ChunkIndexRowT = {
+	idx: number
+}
+
+type ChunkDataRowT = {
+	data: ArrayBuffer
+}
+
+export type MediaInputT = {
+	kind: string
+	type: string
+	name: string
+	size: number
+}
+
+export type MediaInfoT = MediaInputT & {
+	chunkCount: number
+	receivedChunks: number[]
+	isComplete: boolean
+}
+
+export type StartMediaResultT = { media: MediaInfoT } | { error: string }
 
 type SocketAttachmentT = {
 	email: string
@@ -82,6 +120,8 @@ export class NoteRoom extends DurableObject<EnvT> {
 		sql.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)')
 		sql.exec('CREATE TABLE IF NOT EXISTS members (email TEXT PRIMARY KEY, name TEXT, picture TEXT, role TEXT)')
 		sql.exec('CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY AUTOINCREMENT, data BLOB)')
+		sql.exec('CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, kind TEXT, type TEXT, name TEXT, size INTEGER, chunkCount INTEGER)')
+		sql.exec('CREATE TABLE IF NOT EXISTS media_chunks (mediaId TEXT, idx INTEGER, data BLOB, PRIMARY KEY (mediaId, idx))')
 	}
 
 	// ---------- meta and members ----------
@@ -240,6 +280,70 @@ export class NoteRoom extends DurableObject<EnvT> {
 		Y.applyUpdate(doc, clientUpdate, 'http')
 		const missingUpdate = Y.encodeStateAsUpdate(doc, clientStateVector)
 		return { update: encodeBase64(missingUpdate) }
+	}
+
+	// ---------- files ----------
+
+	readMediaRow(mediaId: string): MediaRowT | undefined {
+		const rows = this.ctx.storage.sql.exec<MediaRowT>('SELECT * FROM media WHERE id = ?', mediaId).toArray()
+		return rows[0]
+	}
+
+	buildMediaInfo(row: MediaRowT): MediaInfoT {
+		const query = 'SELECT idx FROM media_chunks WHERE mediaId = ? ORDER BY idx'
+		const chunkRows = this.ctx.storage.sql.exec<ChunkIndexRowT>(query, row.id).toArray()
+		const receivedChunks = chunkRows.map((chunkRow) => chunkRow.idx)
+		const isComplete = receivedChunks.length === row.chunkCount
+		const info = { kind: row.kind, type: row.type, name: row.name, size: row.size }
+		return { ...info, chunkCount: row.chunkCount, receivedChunks, isComplete }
+	}
+
+	readMediaInfo(mediaId: string): MediaInfoT | null {
+		const row = this.readMediaRow(mediaId)
+		if (!row) return null
+		return this.buildMediaInfo(row)
+	}
+
+	// Starting again with the same file says which pieces
+	// already arrived, so a cut-off upload resumes.
+	startMedia(mediaId: string, input: MediaInputT): StartMediaResultT {
+		const isKnownKind = mediaKinds.includes(input.kind)
+		if (!isKnownKind) return { error: 'Only images, videos and audio can go in a note.' }
+		const isSizeValid = Number.isInteger(input.size) && input.size > 0 && input.size <= maxMediaBytes
+		if (!isSizeValid) return { error: 'Files can be up to 50 MB.' }
+		const savedRow = this.readMediaRow(mediaId)
+		if (savedRow) return { media: this.buildMediaInfo(savedRow) }
+
+		const chunkCount = Math.ceil(input.size / mediaChunkBytes)
+		const type = input.type.slice(0, 120)
+		const name = input.name.slice(0, 300)
+		const query = 'INSERT INTO media (id, kind, type, name, size, chunkCount) VALUES (?, ?, ?, ?, ?, ?)'
+		this.ctx.storage.sql.exec(query, mediaId, input.kind, type, name, input.size, chunkCount)
+		const row: MediaRowT = { id: mediaId, kind: input.kind, type, name, size: input.size, chunkCount }
+		return { media: this.buildMediaInfo(row) }
+	}
+
+	// Every piece but the last is exactly one chunk long, so
+	// the pieces add up to the size the file was started with.
+	saveMediaChunk(mediaId: string, index: number, data: ArrayBuffer): string {
+		const row = this.readMediaRow(mediaId)
+		if (!row) return 'Start the file first.'
+		const isIndexValid = Number.isInteger(index) && index >= 0 && index < row.chunkCount
+		if (!isIndexValid) return 'That piece is out of range.'
+		const isLastChunk = index === row.chunkCount - 1
+		const lastChunkBytes = row.size - mediaChunkBytes * (row.chunkCount - 1)
+		const expectedBytes = isLastChunk ? lastChunkBytes : mediaChunkBytes
+		const isRightLength = data.byteLength === expectedBytes
+		if (!isRightLength) return 'That piece is the wrong size.'
+		const query = 'INSERT OR REPLACE INTO media_chunks (mediaId, idx, data) VALUES (?, ?, ?)'
+		this.ctx.storage.sql.exec(query, mediaId, index, data)
+		return ''
+	}
+
+	readMediaChunk(mediaId: string, index: number): ArrayBuffer | null {
+		const query = 'SELECT data FROM media_chunks WHERE mediaId = ? AND idx = ?'
+		const rows = this.ctx.storage.sql.exec<ChunkDataRowT>(query, mediaId, index).toArray()
+		return rows[0]?.data ?? null
 	}
 
 	// ---------- live sockets ----------

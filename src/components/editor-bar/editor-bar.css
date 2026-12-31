@@ -59,3 +59,35 @@
 .editor-bar-link > z-input {
 	flex: 1;
 }
+
+/* Shows while a big file is shrunk before it goes in. */
+.editor-bar-progress {
+	width: min(100%, 22rem);
+	padding: var(--space-2) var(--space-3);
+	border-radius: var(--radius-full);
+	background: var(--surface-default);
+	color: var(--text-strong);
+	font-size: var(--font-size-sm);
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	pointer-events: auto;
+}
+
+.editor-bar-progress-label {
+	min-width: 0;
+	flex: 1 1 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.editor-bar-progress z-progress {
+	flex: 0 0 5rem;
+}
+
+.editor-bar-progress-percent {
+	flex: none;
+	font-family: var(--font-mono);
+	color: var(--text-secondary);
+}

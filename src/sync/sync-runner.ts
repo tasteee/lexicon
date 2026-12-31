@@ -1,4 +1,5 @@
 import * as Y from 'yjs'
+import { announceMediaRetry, uploadPendingMedia } from '../media/media-sync'
 import { forgetNoteDoc, loadNoteDoc } from '../notes/note-docs'
 import type { NoteMemberT, NoteRoleT, NoteT } from '../notes/notes-data'
 import {
@@ -59,7 +60,22 @@ export const syncNoteOverHttp = async (noteId: string): Promise<boolean> => {
 
 const registerAndSync = async (note: NoteT) => {
 	const isRegistered = await registerNote(note)
-	if (isRegistered) await syncNoteOverHttp(note.id)
+	if (!isRegistered) return
+	await syncNoteOverHttp(note.id)
+	await uploadPendingMedia(note.id).catch(() => false)
+}
+
+// Files go up after the text, so the note shows on other
+// devices first and its files fill in as they arrive.
+const uploadAllPendingMedia = async (noteIds: string[]): Promise<boolean> => {
+	const outcomes: boolean[] = []
+
+	for (const noteId of noteIds) {
+		const isUploaded = await uploadPendingMedia(noteId).catch(() => false)
+		outcomes.push(isUploaded)
+	}
+
+	return outcomes.every((outcome) => outcome)
 }
 
 const pendingRegistrations = new Map<string, Promise<void>>()
@@ -132,7 +148,9 @@ const runSyncPass = async (): Promise<boolean> => {
 
 	const serverNoteIds = notesState.notes.filter((note) => note.isOnServer).map((note) => note.id)
 	const isAllSynced = await syncInBatches(serverNoteIds)
-	return isAllSynced && !hasFailedRegistration
+	const isMediaUploaded = await uploadAllPendingMedia(serverNoteIds)
+	announceMediaRetry()
+	return isAllSynced && isMediaUploaded && !hasFailedRegistration
 }
 
 // Pulls the note list and every note's changes. Calls that
